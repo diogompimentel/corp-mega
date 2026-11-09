@@ -130,6 +130,10 @@ async function juntarFinanceiro(hub, projetos){
       if(!meu) return p;
       return Object.assign({}, p, {
         finance: Object.assign({}, p.finance || {}, meu.finance || {}),
+        /* A proveniência do dinheiro viaja com o dinheiro: em «Projects» ela
+           vem vazia de propósito, porque «1.211,80 € recebidos para 495,00 €
+           de base» é um valor escrito por palavras. */
+        provenance: Object.assign({}, p.provenance || {}, meu.provenance || {}),
         health: (p.health || []).concat(
           (meu.health || []).filter(h => (p.health || []).indexOf(h) < 0))
       });
@@ -152,7 +156,12 @@ export async function carregarCarteira(hub){
     try{
       const itens = (await hub.list(nome)) || [];
       carteira[CHAVE[nome]] = (nome === "Conflicts")
-        ? itens.filter(i => (i.__status || "aberto") !== "resolvido")
+        /* O que se resolveu sai, e o que alguém explicou por escrito
+           também: é a mesma regra do Atelier, que mostra esses à parte. */
+        ? itens.filter(i => {
+            const estado = i.__status || "aberto";
+            return estado !== "resolvido" && estado !== "explicado" && !i.explained;
+          })
         : itens;
     }catch(e){
       carteira.fontesEmFalta.push(nome);
@@ -166,6 +175,16 @@ export async function carregarCarteira(hub){
   if(health){
     try{ carteira.fontes = JSON.parse(health.Value || health.value || "[]"); }
     catch(e){ carteira.fontes = []; }
+  }
+  /* E até que dia vai cada uma, que é outra pergunta: a saúde diz se a
+     leitura correu, isto diz de quando são os números. O Financeiro mostrava
+     dinheiro sem data, e o SAF-T do Moloni acaba no dia em que alguém o
+     exportou. */
+  const frescura = (carteira.meta || []).filter(
+    m => (m.Key || m.key) === "sources")[0];
+  if(frescura){
+    try{ carteira.frescura = JSON.parse(frescura.Value || frescura.value || "{}"); }
+    catch(e){ carteira.frescura = {}; }
   }
   delete carteira.meta;
   return carteira;

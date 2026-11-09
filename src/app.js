@@ -19,13 +19,16 @@ import {render as verTarefas} from "./views/tarefas.js";
 import {render as verClientes} from "./views/clientes.js";
 import {render as verColaboracoes} from "./views/colaboracoes.js";
 import {render as verFinanceiro} from "./views/financeiro.js";
+import {render as verConsultas} from "./views/consultas.js";
+import {render as verQualidade} from "./views/qualidade.js";
 import {render as verPerfil} from "./views/perfil.js";
 import {render as verPesquisa} from "./views/pesquisa.js";
 import {render as verPublicacoes} from "./views/publicacoes.js";
 import {criarOrganizacao} from "./organizacao.js";
 
 const ROTAS = ["hoje", "projetos", "projeto", "tarefas", "clientes", "financeiro",
-               "colaboracoes", "publicacoes", "pesquisa", "perfil"];
+               "colaboracoes", "publicacoes", "consultas", "qualidade",
+               "pesquisa", "perfil"];
 
 const estado = {
   projetos:[], clientes:[], consultas:[], tarefas:[], qualidade:[], notas:[],
@@ -39,7 +42,11 @@ const estado = {
   calendarioAGravar:false, calendarioMensagem:null, publicacaoEditando:null,
   /* Por omissão não se vê o financeiro: o silêncio fecha a porta, não a
      abre. Só uma leitura da List «Users» a abre. */
-  financeiro:false
+  financeiro:false,
+  /* Até que dia vai cada fonte, publicado pelo Sync Agent. Um número de
+     dinheiro sem data lê-se como sendo de hoje, e o SAF-T do Moloni acaba no
+     dia em que alguém o exportou. */
+  frescura:{}
 };
 
 let store = null, sync = null, hub = null, router = null, organizacao = null;
@@ -76,6 +83,16 @@ function notaCanonica(n){
     id:n.id || n.EntityId, projectId:n.projectId || n.ProjectId || null,
     text:texto || n.Title || "", createdAt:n.createdAt || n.CreatedAt || null});
 }
+/* O que resolve uma exceção, nas palavras do Core: «Rever honorários»,
+   «Associar documentos». A tabela vive em «nucleo/qualidade.js» e o build
+   copia-a — escrevê-la outra vez aqui daria dois vocabulários para a mesma
+   fila. Sem o Core, fica o tipo, que é melhor do que uma frase inventada. */
+function rotuloDaExcecao(tipo){
+  if(window.NUC && typeof window.NUC.acaoDaExcecao === "function"){
+    try{ return window.NUC.acaoDaExcecao(tipo).rotulo; }catch(e){}
+  }
+  return "Resolver";
+}
 function projetoPorId(id){
   return estado.projetos.filter(p => p.id === id)[0] || null;
 }
@@ -86,7 +103,8 @@ function itensDeHoje(){
   if(window.NUC && typeof window.NUC.itensDeHoje === "function"){
     return window.NUC.itensDeHoje({
       projects:estado.projetos, tasks:estado.tarefas, meetings:[],
-      quality:estado.qualidade, now:new Date().toISOString()
+      quality:estado.qualidade, sources:estado.frescura,
+      now:new Date().toISOString()
     });
   }
   return estado.tarefas
@@ -106,7 +124,8 @@ function pintar(){
      nenhuma. */
   const projetos = ordenarCarteira(filtrar(estado.projetos, estado.financeiro));
   const comum = {stale:estado.stale, lastSync:estado.lastSync, now:new Date().toISOString(),
-                 projetos, semFinanceiro:!estado.financeiro};
+                 projetos, semFinanceiro:!estado.financeiro,
+                 frescura:estado.frescura || {}};
   let html = "";
 
   if(estado.erro) html += '<div class="erro" role="alert">' + estado.erro + '</div>';
@@ -123,10 +142,23 @@ function pintar(){
         && t.status !== "concluida" && !t.completedAt),
       notas:estado.notas.filter(n => n.projectId === (p && p.id)),
       documentos:p && p.documentsUrl,
-      licenciamento:p && p.licensing
+      /* O que está por resolver neste projeto. Vinha do Data Hub e só o Hoje
+         o mostrava — e só o que bloqueia. */
+      qualidade:estado.qualidade.filter(q => q && q.projectId === (p && p.id))
+        .map(q => Object.assign({}, q, {rotulo:rotuloDaExcecao(q.type)}))
     });
   }
   else if(r.nome === "tarefas") html += verTarefas(Object.assign({tarefas:estado.tarefas}, comum));
+  /* As consultas e a fila de qualidade viajavam para o telemóvel desde o
+     princípio e não tinham ecrã: liam-se uma vez, no Hoje, e só as que
+     bloqueavam. */
+  else if(r.nome === "consultas")
+    html += verConsultas(Object.assign({consultas:estado.consultas,
+                                        clientes:estado.clientes,
+                                        filtro:estado.filtroConsultas}, comum));
+  else if(r.nome === "qualidade")
+    html += verQualidade(Object.assign({qualidade:estado.qualidade.map(q =>
+      Object.assign({}, q, {rotulo:rotuloDaExcecao(q.type)}))}, comum));
   else if(r.nome === "clientes")
     html += verClientes(Object.assign({clientes:estado.clientes,
                                        destaque:estado.clienteEmFoco}, comum));
@@ -156,7 +188,9 @@ function pintar(){
     html += verPerfil({utilizador:estado.utilizador, estado:estado.sync,
                        lastSync:estado.lastSync,
                        pendentes:estado.pendentes, conflitos:estado.conflitos,
-                       fontes:estado.fontes, fontesEmFalta:estado.fontesEmFalta});
+                       fontes:estado.fontes, fontesEmFalta:estado.fontesEmFalta,
+                       frescura:estado.frescura || {},
+                       financeiro:estado.financeiro});
   }
 
   palco().innerHTML = html;
@@ -205,6 +239,16 @@ function ligarGestos(){
       if(novo){ novo.focus(); try{ novo.setSelectionRange(onde, onde); }catch(e){} }
     });
   }
+  const filtroC = palco().querySelector('[data-campo="filtro-consultas"]');
+  if(filtroC){
+    filtroC.addEventListener("input", () => {
+      estado.filtroConsultas = filtroC.value;
+      const onde = filtroC.selectionStart;
+      pintar();
+      const novo = palco().querySelector('[data-campo="filtro-consultas"]');
+      if(novo){ novo.focus(); try{ novo.setSelectionRange(onde, onde); }catch(e){} }
+    });
+  }
   const campo = palco().querySelector('[data-campo="pesquisa"]');
   if(campo){
     campo.addEventListener("input", () => {
@@ -239,7 +283,8 @@ async function executar(acao, dados){
        fazia nada e não havia como saber porquê. */
     if(acao === "abrir-reuniao")
       return dados.projeto ? router.ir("projeto", dados.projeto) : router.ir("hoje");
-    if(acao === "faturar" || acao === "cobrar") return router.ir("financeiro");
+    if(acao === "faturar" || acao === "cobrar" || acao === "abrir-financeiro")
+      return router.ir("financeiro");
     if(acao === "nova-tarefa") return novaTarefa(dados.projeto);
     if(acao === "nova-nota") return novaNota(dados.projeto);
     if(acao === "mudar-estado") return mudarEstado(dados.projeto);
@@ -536,6 +581,9 @@ async function sincronizar(){
     !c.brand || c.brand === estado.marca);
   estado.premios = (b.awards || []).filter(p => !p.brand || p.brand === estado.marca);
   if(b.fontes) estado.fontes = b.fontes;
+  /* Até que dia vai cada fonte. Vem publicado pelo Sync Agent: o telemóvel
+     não leu o SAF-T e não tem como o datar por conta própria. */
+  if(b.frescura !== undefined) estado.frescura = b.frescura || {};
   /* Uma lista do Data Hub em baixo não esvazia a carteira, mas também não
      se esconde: o Perfil di-lo. */
   estado.fontesEmFalta = b.fontesEmFalta || [];

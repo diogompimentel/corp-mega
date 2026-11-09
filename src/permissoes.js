@@ -27,7 +27,8 @@ export function podeVerFinanceiro(utilizador){
 /* As horas não são dinheiro: quem gere a produção precisa delas, e retirá-las
    junto com os honorários tirava trabalho a quem não tem nada a ver com
    faturação. O €/h sai, porque esse já é uma leitura financeira. */
-const CAMPOS_DE_DINHEIRO = ["fees", "produced", "invoiced", "toInvoice",
+const CAMPOS_DE_DINHEIRO = ["fees", "produced", "invoiced", "expenses", "invoicedFees",
+                            "successFee", "contract", "toInvoice",
                             "received", "toReceive", "overReceived", "eurPerHour"];
 
 export function semDinheiro(projeto){

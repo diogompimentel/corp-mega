@@ -16,6 +16,49 @@ function morada(p){
     + encodeURIComponent(p.location + ", Portugal");
 }
 
+
+/* ---------- o prazo da câmara -------------------------------------------
+   Vinha no modelo canónico desde que o Resumo do desktop o passou a mostrar
+   — que prazo é, até quando, quantos dias faltam, o artigo que o fixa — e o
+   telemóvel não o mostrava: tinha um cartão que lia «p.licensing», um campo
+   que não existe em lado nenhum. O ecrã onde se decide se vale a pena ligar
+   à câmara é este, e era o único que não dizia o prazo.
+
+   Nada se recalcula aqui: o Core já decidiu o dia com os dias úteis e os
+   feriados, e uma segunda conta no telemóvel discordaria da primeira. */
+function cartaoDaCamara(m){
+  if(!m) return "";
+  const dias = (typeof m.faltam === "number") ? Math.abs(m.faltam) : null;
+  const linha = m.expirado
+    ? ("passou a " + (m.limite || "?")
+       + (dias !== null ? (", há " + dias + " dia" + (dias === 1 ? "" : "s")) : "")
+       + " — pode haver deferimento tácito")
+    : ("até " + (m.limite || "?")
+       + (dias !== null ? (", faltam " + dias + " dia" + (dias === 1 ? "" : "s")) : ""));
+  return '<div class="cartao"><b>Câmara</b>'
+    + '<p>' + esc(m.que || "prazo de decisão") + '</p>'
+    + (m.expirado ? '<div class="velho">' + esc(linha) + '</div>'
+                  : '<p class="meta">' + esc(linha) + '</p>')
+    + '<p class="meta">'
+    + [m.artigo ? (/^(art|n\.º)/i.test(m.artigo) ? m.artigo : ("art. " + m.artigo)) : null,
+       m.numero ? ("proc. " + m.numero) : null].filter(Boolean).map(esc).join(" · ")
+    + '</p></div>';
+}
+
+/* ---------- de onde vem cada número -------------------------------------
+   Um honorário lido de uma proposta de uma ronda, horas de uma folha que
+   acaba em janeiro, faturação até ao fim do mês passado: o número é o mesmo
+   e o que se pode decidir com ele não é. O desktop dizia-o; o telemóvel
+   mostrava os quatro números como se fossem todos de hoje. */
+function proveniencia(prov, campos){
+  const linhas = campos
+    .map(c => (prov && prov[c.campo]) ? (c.rotulo + ": " + prov[c.campo]) : null)
+    .filter(Boolean);
+  return linhas.length
+    ? '<p class="meta">' + linhas.map(esc).join('<br>') + '</p>'
+    : "";
+}
+
 function linhaDinheiro(rotulo, valor){
   return '<tr><td>' + esc(rotulo) + '</td><td>' + dinheiro(valor) + '</td></tr>';
 }
@@ -36,10 +79,19 @@ export function render(modelo){
      — e um botão que promete o que não cumpre é pior do que a ausência
      dele. As horas continuam a contar-se onde sempre se contaram. */
 
+  /* «A aguardar Câmara» sem «há 23 dias» não deixa decidir se é altura de
+     insistir. O número vinha no modelo e só o Hoje o usava. */
+  const espera = (typeof p.waitingDays === "number")
+    ? (p.waitingDays === 0 ? "desde hoje"
+       : ("há " + p.waitingDays + " dia" + (p.waitingDays === 1 ? "" : "s")))
+    : null;
+
   return '<h1>' + esc(p.name || p.folderRef || "projeto") + '</h1>'
     + '<p class="sub">' + esc(fase(p.phase, p.phaseLabel) || "fase por saber")
-    + (p.operationalState ? " · " + esc(p.operationalState) : "")
-    + (p.location ? " · " + esc(p.location) : "") + '</p>'
+    + (p.operationalState
+        ? " · " + esc(p.operationalState) + (espera ? " " + esc(espera) : "") : "")
+    + (p.location ? " · " + esc(p.location) : "")
+    + (p.code ? " · " + esc(p.code) : "") + '</p>'
 
     /* A próxima ação é a pergunta do dia — «o que é que isto está à espera
        que aconteça». Escrevia-se só a partir do Hoje, e só quando o projeto
@@ -56,37 +108,73 @@ export function render(modelo){
           + 'honorários conhecidos.</div>'
         : '')
 
+    /* O que está por resolver neste projeto. A fila de qualidade chegava ao
+       telemóvel e só o Hoje a mostrava — e só os itens que bloqueiam. Aqui
+       está onde se abre o projeto para o resolver, com a frase do Core em
+       vez do nome do tipo. */
+    + (modelo.qualidade && modelo.qualidade.length
+        ? '<div class="cartao"><b>Por resolver</b><ul class="lista">'
+          + modelo.qualidade.map(q =>
+              '<li class="linha"><span class="titulo">' + esc(q.rotulo || "Resolver")
+              + '</span><span class="meta">' + esc(q.message || q.type || "") + '</span>'
+              + (q.blocking ? '<span class="etiq etiq-bloqueio">bloqueia</span>' : '')
+              + '</li>').join("")
+          + '</ul></div>'
+        : '')
+
     /* Quem não pode ver o financeiro não vê a tabela — e não vê um cartão
        vazio onde ela estava, que seria dizer-lhe que ali havia qualquer
        coisa. Sem dinheiro e sem horas, o cartão não existe. */
     + (function(){
+        /* «Recebido», «Despesas» e o prémio de êxito existiam no modelo e
+           não apareciam: por receber sem recebido não diz se o cliente pagou
+           metade ou nada, e uma despesa reembolsável somada aos honorários
+           inventa trabalho que não houve. */
+        /* Quatro números à vista; o resto a um toque. */
+        var mais = modelo.semFinanceiro ? "" : (linhaDinheiro("Recebido", f.received)
+            + linhaDinheiro("Por receber", f.toReceive)
+            + (typeof f.expenses === "number"
+                ? linhaDinheiro("Despesas", f.expenses) : ""));
         var linhas = (modelo.semFinanceiro ? ""
           : linhaDinheiro("Honorários", f.fees)
+            + (typeof f.successFee === "number"
+                /* Prevista na proposta, só é devida se o concurso for ganho;
+                   já faturada, é sinal de que foi. */
+                ? linhaDinheiro((typeof f.invoiced === "number" && typeof f.fees === "number" && f.invoiced > f.fees)
+                    ? "Success fee" : "Success fee, se ganhar", f.successFee) : "")
             + linhaDinheiro("Faturado", f.invoiced)
-            + linhaDinheiro("Por faturar", f.toInvoice)
-            + linhaDinheiro("Por receber", f.toReceive))
+            + linhaDinheiro("Por faturar", f.toInvoice))
           + (typeof f.hours === "number"
-              ? '<tr><td>Horas</td><td>' + f.hours + " h"
+              ? '<tr><td>Horas</td><td>' + String(f.hours).replace(".", ",") + " h"
                 + (typeof f.eurPerHour === "number" && !modelo.semFinanceiro
                     ? " · " + esc(euros(f.eurPerHour)) + "/h" : "")
                 + '</td></tr>'
               : "");
-        return linhas
-          ? '<div class="cartao"><table class="dinheiro"><tbody>' + linhas
-            + '</tbody></table></div>'
-          : "";
+        if(!linhas) return "";
+        /* As ressalvas: um honorário lido de uma proposta de uma ronda não é
+           o do trabalho todo, e um trabalho com a faturação fechada não tem
+           nada por faturar, mesmo que a subtração diga que tem. */
+        var notas = modelo.semFinanceiro ? [] : [
+          f.feesPartial ? "honorários de uma ronda: o total do trabalho pode ser maior" : null,
+          f.billingClosed ? "faturação fechada: o que não foi faturado não vai ser" : null,
+          (typeof f.contract === "number" && f.contract !== f.fees)
+            ? ("o que sai em fatura é " + euros(f.contract)) : null
+        ].filter(Boolean);
+        return '<div class="cartao"><table class="dinheiro"><tbody>' + linhas
+          + '</tbody></table>'
+          + (notas.length ? '<p class="meta">' + notas.map(esc).join('<br>') + '</p>' : "")
+          + (modelo.semFinanceiro ? "" : ('<details class="mais"><summary>Recebido e de onde vêm</summary>'
+              + '<table class="dinheiro"><tbody>' + mais + '</tbody></table>'
+              + proveniencia(p.provenance, [
+                  {campo:"fees", rotulo:"honorários"},
+                  {campo:"invoiced", rotulo:"faturado"},
+                  {campo:"received", rotulo:"recebido"},
+                  {campo:"hours", rotulo:"horas"}])
+              + '</details>'))
+          + '</div>';
       })()
 
-    + (modelo.licenciamento
-        ? '<div class="cartao"><b>Licenciamento</b>'
-          + '<p class="meta">' + esc(modelo.licenciamento.entidade || "entidade por saber")
-          + (modelo.licenciamento.prazo ? " · prazo " + esc(modelo.licenciamento.prazo) : "")
-          + '</p>'
-          + (modelo.licenciamento.ultimoOficio
-              ? '<p class="meta">último ofício: ' + esc(modelo.licenciamento.ultimoOficio) + '</p>'
-              : '')
-          + '</div>'
-        : '')
+    + cartaoDaCamara(p.municipal)
 
     + '<div class="acoes">'
     + (tel ? '<a class="acao" href="tel:' + esc(tel) + '">Telefonar</a>'
@@ -111,11 +199,11 @@ export function render(modelo){
     + '</div>'
 
     + (modelo.tarefas && modelo.tarefas.length
-        ? '<h2>Tarefas</h2><ul class="lista">' + modelo.tarefas.map(t =>
+        ? '<h2>Tarefas</h2><p class="sub">Toque numa para a concluir.</p><ul class="lista">' + modelo.tarefas.map(t =>
             '<li><button type="button" class="linha" data-acao="concluir-tarefa"'
             + ' data-item="' + esc(t.id) + '">'
             + '<span class="titulo">' + esc(t.title || t.titulo) + '</span>'
-            + '<span class="meta">tocar para concluir</span></button></li>').join("")
+            + '</button></li>').join("")
           + '</ul>'
         : '')
 

@@ -1,36 +1,95 @@
 /* HOJE — a fila de ação do dia, no bolso.
 
+   As mesmas três perguntas do Hoje do Atelier, pela mesma ordem: o que é da
+   casa fazer, de quem estamos à espera e há quanto tempo, e que dinheiro
+   está parado. Antes era uma lista só, e «procurar empreiteiros» (à espera
+   de terceiros) ficava entre duas tarefas nossas como se fosse uma delas.
+
    Só entra o que exige uma decisão ou um gesto. Um projeto suspenso é um
    facto; não é uma ação, e não vem para aqui ocupar o polegar. */
-import {esc, prazo, vazio, avisoVelho} from "../formato.js";
+import {esc, prazo, vazio, avisoVelho, euros} from "../formato.js";
 
 const RAZAO = {
   task:"tarefa", meeting:"reunião", quality:"dados por resolver",
-  "next-action":"próxima ação", billing:"por faturar", collection:"por cobrar"
+  "next-action":"próxima ação", billing:"por faturar", collection:"por cobrar",
+  "source-stale":"fonte velha"
 };
+const GRUPOS = [
+  {id:"casa", titulo:"Da casa", vazio:"Nada da casa por fazer."},
+  {id:"espera", titulo:"À espera de outros", vazio:"Ninguém por quem esperar."},
+  {id:"dinheiro", titulo:"Dinheiro", vazio:"Nada por faturar nem por cobrar."}
+];
 
-function nomeDoProjeto(item, projetos){
-  const p = (projetos || []).filter(x => x.id === item.projectId)[0];
-  return p ? (p.name || p.folderRef) : null;
+/* O grupo vem do Core («group»). Um item antigo, de antes do campo, vai
+   pela mesma regra que o Core usa. */
+function grupoDe(i){
+  if(i.group) return i.group;
+  if(i.type === "billing" || i.type === "collection") return "dinheiro";
+  /* um prazo da câmara passado é espera de outros que virou ação nossa:
+     fica no grupo de quem tem a bola, que a essa altura somos nós */
+  if(i.type === "deadline") return "casa";
+  if(i.type === "next-action" && !/^Ação /.test(String(i.reason || ""))) return "espera";
+  return "casa";
+}
+
+/* O nome que se lê: sem o número da pasta, e na OPERE sem o «_» entre o
+   cliente e o trabalho — como no Atelier. */
+function nomeLimpo(n){
+  return String(n || "").replace(/^\s*\d+[.\-_ ]*/, "").replace(/\s*_+\s*/g, " · ").trim();
+}
+function projetoDe(item, projetos){
+  return (projetos || []).filter(x => x.id === item.projectId)[0] || null;
+}
+function valorDoDinheiro(i, p){
+  const f = (p && p.finance) || {};
+  if(i.type === "billing" && typeof f.toInvoice === "number") return f.toInvoice;
+  if(i.type === "collection" && typeof f.toReceive === "number") return f.toReceive;
+  return 0;
+}
+function dataDeHoje(now){
+  const d = now ? new Date(now) : new Date();
+  try{ return d.toLocaleDateString("pt-PT", {weekday:"long", day:"numeric", month:"long"}); }
+  catch(x){ return d.toISOString().slice(0, 10); }
+}
+function mesmaCoisa(a, b){
+  const f = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+  return f(a) === f(b);
 }
 
 export function render(modelo){
   modelo = modelo || {};
   const itens = modelo.itens || [];
+  const velho = modelo.stale ? avisoVelho(modelo.lastSync) : "";
+
+  const por = {casa:[], espera:[], dinheiro:[]};
+  itens.forEach(i => (por[grupoDe(i)] || por.casa).push(i));
+  const dinheiro = por.dinheiro.reduce((a, i) => a + valorDoDinheiro(i, projetoDe(i, modelo.projetos)), 0);
+  /* Duas marcas na fila: diz-se de qual é cada linha. Uma só: não se repete. */
+  const marcas = new Set(itens.map(i => i.brand).filter(Boolean));
+  const comMarca = marcas.size > 1;
+
+  const cabeca = '<h1>Hoje</h1>'
+    + '<p class="sub hoje-data">' + esc(dataDeHoje(modelo.now)) + '</p>'
+    + (itens.length
+        ? '<p class="sub hoje-totais"><b>' + por.casa.length + '</b> da casa · <b>'
+          + por.espera.length + '</b> à espera · '
+          + (dinheiro ? '<b>' + esc(euros(dinheiro)) + '</b> por faturar ou cobrar'
+                      : '<b>' + por.dinheiro.length + '</b> de dinheiro') + '</p>'
+        : "");
+
   if(!itens.length)
-    return (modelo.stale ? avisoVelho(modelo.lastSync) : "")
-      + '<h1>Hoje</h1>'
+    return velho + cabeca
       + vazio("Nada à espera de ninguém.",
               "Quando houver prazo, tarefa ou decisão por dar, aparece aqui.");
 
-  const bloqueantes = itens.filter(i => i.type === "quality").length;
-
-  return (modelo.stale ? avisoVelho(modelo.lastSync) : "")
-    + '<h1>Hoje</h1>'
-    + '<p class="sub">' + itens.length + " por tratar"
-    + (bloqueantes ? " · " + bloqueantes + " bloqueia decisão" : "") + '</p>'
-    + '<ul class="lista">' + grupos(itens).map(g =>
-        g.itens.map((i, n) => linha(i, g, n, modelo)).join("")).join("") + '</ul>';
+  return velho + cabeca + GRUPOS.map(g => {
+    const lista = por[g.id];
+    /* os totais já estão no cabeçalho */
+    const titulo = '<h2 class="hoje-grupo">' + esc(g.titulo) + '</h2>';
+    if(!lista.length) return titulo + '<p class="sub">' + esc(g.vazio) + '</p>';
+    return titulo + '<ul class="lista">' + agrupar(lista).map(gr =>
+      gr.itens.map((i, n) => linha(i, gr, n, modelo, comMarca)).join("")).join("") + '</ul>';
+  }).join("");
 }
 
 /* Oito linhas a dizer «Ação CO.RP por definir», uma por projeto, com o nome
@@ -39,7 +98,7 @@ export function render(modelo){
    juntos, a frase passa a ser um cabeçalho com a conta, e cada linha fica
    com o nome do projeto, que é o que muda. Um item sozinho continua como
    estava — um cabeçalho para uma linha só seria arrumação a mais. */
-function grupos(itens){
+function agrupar(itens){
   const por = {}, ordem = [];
   itens.forEach(i => {
     const k = String(i.title || "") + "|" + i.type;
@@ -49,24 +108,43 @@ function grupos(itens){
   return ordem;
 }
 
-function linha(i, g, n, modelo){
+/* O que vinha entre parênteses no título é uma ressalva: fica à vista, por
+   baixo, e o título diz só o que há a fazer. */
+function partes(titulo){
+  const t = String(titulo || ""), m = t.match(/\s*\(([^()]*)\)/);
+  return m ? {titulo:t.replace(m[0], ""), ressalva:m[1]} : {titulo:t, ressalva:""};
+}
+function linha(i, g, n, modelo, comMarca){
   const p = prazo(i.dueAt, modelo.now);
-  const projeto = nomeDoProjeto(i, modelo.projetos);
+  const proj = projetoDe(i, modelo.projetos);
+  const projeto = proj ? nomeLimpo(proj.name || proj.folderRef) : (i.projectRef ? nomeLimpo(i.projectRef) : null);
   const muitos = g.itens.length > 1;
   const cabeca = (muitos && n === 0)
-    ? '<li class="sub">' + esc(g.titulo) + ' · ' + g.itens.length + '</li>'
+    ? '<li class="sub">' + esc(partes(g.titulo).titulo) + ' · ' + g.itens.length + '</li>'
     : '';
+  /* O porquê por inteiro — «trabalho concluído com saldo por faturar» diz
+     mais do que «por faturar» —, e só quando não repete o título. */
+  const dito = partes(i.title);
+  const porque = [dito.ressalva,
+    String((i.reason && !mesmaCoisa(i.reason, i.title)) ? i.reason
+            : (i.type === "task" ? "" : (RAZAO[i.type] || "")))
+      .replace(/\b1 dia\(s\)/g, "1 dia").replace(/dia\(s\)/g, "dias")]
+    .filter(Boolean).join(" · ");
+  const meta = muitos
+    ? porque
+    : [projeto, porque].filter(Boolean).join(" · ");
+  const ha = (typeof i.waitingDays === "number")
+    ? (i.waitingDays === 0 ? "desde hoje" : ("há " + i.waitingDays + " d")) : "";
+  const marca = comMarca && i.brand ? (i.brand === "opere" ? "OPERE" : "CO.RP") : "";
   return cabeca
     + '<li><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
     + ' data-item="' + esc(i.id) + '"'
     + (i.projectId ? ' data-projeto="' + esc(i.projectId) + '"' : '') + '>'
-    + '<span class="titulo">' + esc(muitos ? (projeto || i.title) : i.title) + '</span>'
-    + '<span class="meta">' + esc(muitos ? (RAZAO[i.type] || "")
-        : ((projeto || RAZAO[i.type] || "")
-           + (projeto && i.type !== "task" ? " · " + (RAZAO[i.type] || "") : "")))
-    + '</span>'
+    + '<span class="titulo">' + esc(muitos ? (projeto || dito.titulo) : dito.titulo) + '</span>'
+    + '<span class="meta">' + esc(meta) + (marca ? ' · <b>' + esc(marca) + '</b>' : '') + '</span>'
     + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>'
          : (i.type === "quality"
-            ? '<span class="etiq etiq-bloqueio">bloqueia</span>' : ''))
+            ? '<span class="etiq etiq-bloqueio">bloqueia</span>'
+            : (ha ? '<span class="etiq">' + esc(ha) + '</span>' : '')))
     + '</button></li>';
 }

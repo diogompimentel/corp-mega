@@ -7,12 +7,9 @@ import {esc, euros, fase, vazio, avisoVelho} from "../formato.js";
 
 function financeiroCurto(f){
   if(!f) return "";
-  const partes = [];
-  if(typeof f.fees === "number") partes.push(euros(f.fees) + " honorários");
-  if(typeof f.toInvoice === "number" && f.toInvoice > 0)
-    partes.push(euros(f.toInvoice) + " por faturar");
-  else if(typeof f.invoiced === "number") partes.push(euros(f.invoiced) + " faturado");
-  return partes.join(" · ");
+  /* Como na lista do Atelier: só o número que pede alguma coisa. */
+  return (typeof f.toInvoice === "number" && f.toInvoice > 0)
+    ? (euros(f.toInvoice) + " por faturar") : "";
 }
 
 function achatar(s){
@@ -47,7 +44,7 @@ export function render(modelo){
   return (modelo.stale ? avisoVelho(modelo.lastSync) : "")
     + '<h1>Projetos</h1>'
     + '<p class="sub">' + (q ? projetos.length + " de " + todos.length
-                             : todos.length + " projeto(s)") + '</p>'
+                             : todos.length + (todos.length === 1 ? " projeto" : " projetos")) + '</p>'
     + campo
     + (q && !projetos.length
         ? vazio("Nada casa com «" + q + "».",
@@ -55,15 +52,22 @@ export function render(modelo){
         : "")
     + '<ul class="lista">' + projetos.map(p => {
         const conflito = (p.health || []).indexOf("fees-review") >= 0;
+        /* O prazo da câmara passado é a única coisa que ganha ao dinheiro
+           nesta lista: é irreversível e tem um dia certo. Vinha no modelo e
+           só aparecia se alguém abrisse o projeto. */
+        const mun = p.municipal || null;
+        const passado = mun && mun.expirado;
         return '<li><button type="button" class="linha" data-acao="abrir-projeto"'
           + ' data-projeto="' + esc(p.id) + '">'
           + '<span class="titulo">' + esc(p.name || p.folderRef || "sem nome") + '</span>'
-          + '<span class="meta">' + esc(fase(p.phase, p.phaseLabel) || "fase por saber")
-          + (p.operationalState ? " · " + esc(p.operationalState) : "") + '</span>'
+          + '<span class="meta">' + [fase(p.phase, p.phaseLabel), p.operationalState].filter(Boolean).map(esc).join(" · ")
+          + (mun && mun.limite && !passado
+              ? " · câmara até " + esc(mun.limite) : "") + '</span>'
+          + (passado ? '<span class="etiq etiq-vencido">prazo da câmara passado</span>' : '')
           + (modelo.semFinanceiro ? ''
               : (conflito
                   ? '<span class="etiq etiq-bloqueio">honorários a rever</span>'
-                  : '<span class="meta">' + esc(financeiroCurto(p.finance)) + '</span>'))
+                  : (financeiroCurto(p.finance) ? '<span class="meta">' + esc(financeiroCurto(p.finance)) + '</span>' : '')))
           + '</button></li>';
       }).join("") + '</ul>';
 }

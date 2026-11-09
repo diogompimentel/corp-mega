@@ -103,6 +103,9 @@ export function criarBootstrap({store, carregar}){
         store.clear("notes").then(() => store.putMany("notes", novo.notes || []))
       ]);
       await store.meta("lastSync", agora);
+      /* A idade de cada fonte guarda-se com o retrato: sem rede, o dinheiro
+         em cache continua a poder dizer de quando é. */
+      await store.meta("frescura", novo.frescura || null);
       return Object.assign({stale:false, lastSync:agora}, novo);
     }catch(e){
       const [projects, clients, consultations, tasks, quality,
@@ -112,6 +115,7 @@ export function criarBootstrap({store, carregar}){
         store.getAll("collaborations"), store.getAll("awards"), store.getAll("notes")
       ]);
       return {stale:true, lastSync:await store.meta("lastSync"),
+              frescura:await store.meta("frescura"),
               projects, clients, consultations, tasks, quality,
               collaborations, awards, notes,
               erro:String(e && e.message || e)};

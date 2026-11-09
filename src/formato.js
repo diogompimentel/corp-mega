@@ -10,8 +10,10 @@ export function esc(s){
 
 export function euros(v){
   if(typeof v !== "number" || !isFinite(v)) return null;
-  return new Intl.NumberFormat("pt-PT", {style:"currency", currency:"EUR",
-    maximumFractionDigits:0}).format(v);
+  /* À mão, e não com o Intl: em pt-PT o Intl escreve «9250 €» sem ponto
+     abaixo dos dez mil, e o Atelier escreve «9.250 €». */
+  const n = String(Math.round(Math.abs(v))).replace(/\B(?=(\d{3})+$)/g, ".");
+  return (v < 0 ? "-" : "") + n + "\u00a0€";
 }
 
 export function dinheiro(v){
@@ -70,4 +72,31 @@ export function avisoVelho(lastSync, razao){
     : d.toLocaleString("pt-PT", {dateStyle:"short", timeStyle:"short"});
   return '<div class="velho">' + esc(razao || "Sem rede")
     + ' — a mostrar o retrato de ' + esc(quando) + '.</div>';
+}
+
+/* Até que dia vai uma fonte, e quando foi lida. Um número de dinheiro sem
+   data lê-se como sendo de hoje — e o SAF-T do Moloni acaba no dia em que
+   alguém o exportou, que pode ser o mês passado.
+
+   Uma fonte que não está ligada diz-se: não passa por vazia. */
+export function idadeDaFonte(f){
+  if(!f || typeof f !== "object") return "";
+  if(f.status === "missing")
+    return '<p class="sub">Faturação por ligar: nenhum retrato do Moloni chegou aqui.</p>';
+  if(f.status === "error")
+    return '<div class="velho">Faturação não lida: '
+         + esc(f.message || "erro na leitura") + '</div>';
+  const ate = f.sourceThrough || null;
+  const lido = f.generatedAt ? String(f.generatedAt).slice(0, 10) : null;
+  if(!ate && !lido) return "";
+  const dias = (typeof f.ageDays === "number") ? f.ageDays : null;
+  const texto = (ate ? ("Faturação até " + ate) : "Faturação sem data declarada")
+    + (lido ? (", lida a " + lido) : "")
+    + (dias !== null ? (" · há " + dias + " dia" + (dias === 1 ? "" : "s")) : "");
+  /* Velha leva a caixa de aviso, que é a mesma do retrato sem rede; fresca
+     leva a linha pequena por baixo do título. A régua é a da casa, e a data
+     crua está sempre no texto para quem quiser discordar dela. */
+  return f.status === "stale"
+    ? '<div class="velho">' + esc(texto) + '</div>'
+    : '<p class="sub">' + esc(texto) + '</p>';
 }

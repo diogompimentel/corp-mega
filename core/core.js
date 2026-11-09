@@ -189,6 +189,12 @@ NUC.nomeLegivel = function(nome){
   var t = String(nome == null ? "" : nome).trim();
   if(!t) return t;
   if(/[a-záàâãéêíóôõúçñ]/.test(t)) return t;
+  /* Uma sigla escreve-se como se escreve. «LMO» é o nome do cliente e não
+     uma palavra gritada: passá-la pela grafia da casa dava «Lmo», que não
+     é o nome de ninguém. Uma palavra só, curta e toda em maiúsculas, é
+     sigla — «IST», «SRU», «LMO» —; duas palavras já são um nome escrito em
+     maiúsculas e esse endireita-se. */
+  if(/^[A-ZÀ-Þ0-9&.]{2,5}$/.test(t)) return t;
   return NUC.grafiaDaCasa(t);
 };
 
@@ -315,9 +321,36 @@ function financeiro(f, saude){
      fontes que se dizem ambas certas. Mostrar um «por faturar» negativo
      seria trocar um número falso por um matematicamente correto e
      igualmente enganador; limar a zero seria esconder. */
-  var conflito = (faturavel !== null && honorariosFaturados !== null
-                  && honorariosFaturados > faturavel);
+  /* Um honorário lido de uma ronda, numa consulta que arquiva várias, não
+     desacorda de nada: o que falta é o acordado das outras rondas. Em
+     «0_69. Embaixada_FEZ» as duas propostas somam exactamente o faturado,
+     e com uma só a carteira mandava rever uma faturação certa. Fica na
+     fila pelo que é — o acordado por completar — e não como conflito. */
+  /* Entra, e não sai: a forma do projeto canónico é um contrato com o Data
+     Hub e com o telemóvel, e o que isto muda são as contas — «toInvoice» e a
+     fila de exceções — não os campos. Quantas propostas são di-lo a
+     proveniência, que é texto e é onde se explicam os números. */
+  var parcial = (f.feesPartial === true);
+  /* Um honorário incompleto é um mínimo: o acordado só pode ser esse ou
+     mais. Enquanto o faturado lhe fica abaixo, a subtração continua a
+     dizer uma verdade — falta faturar pelo menos isto — e na Matinha são
+     5.815 € que não se ganha nada em esconder. O que o incompleto tira é
+     só a conta do outro lado, onde o faturado o passa: aí a diferença não
+     é dívida nenhuma, é o resto do acordado por ler. */
+  /* O prémio de êxito escrito na proposta — «em caso de vitória a Success
+     Fee é devida» — é dinheiro que a proposta autoriza e que a vitória
+     torna devido. Faturá-lo não é faturar acima do acordado: no Torreão
+     são 1.200 € sobre 2.800 €, e o concurso ganhou-se. */
+  var premio = num(f.successFee) || 0;
+  var teto = (faturavel === null) ? null : cent(faturavel + premio);
+  if(premio && teto !== null && honorariosFaturados !== null
+     && honorariosFaturados > faturavel && honorariosFaturados <= teto)
+    faturavel = teto;
+  var acimaDoLido = (teto !== null && honorariosFaturados !== null
+                     && honorariosFaturados > teto);
+  var conflito = (!parcial && acimaDoLido);
   if(conflito && saude.indexOf("fees-review") < 0) saude.push("fees-review");
+  if(parcial && saude.indexOf("fees-partial") < 0) saude.push("fees-partial");
 
   /* O excesso de recebimentos entra na fila de exceções pelo mesmo caminho
      que os honorários a rever: é um desacordo entre duas fontes, não um
@@ -332,14 +365,25 @@ function financeiro(f, saude){
     expenses: expenses,
     /* o que do faturado é honorário: é este que se compara com o acordado */
     invoicedFees: honorariosFaturados,
+    /* a success fee escrita na proposta, devida se o concurso for ganho */
+    successFee: premio || null,
     contract: contract,
     /* O que falta faturar mede-se contra o que do faturado foi honorário: as
        despesas refaturadas não abatem ao acordado. No Monte Só Guest House,
        4.500 EUR acordados com 1.440 EUR de honorários faturados deixam
        3.060 EUR — e não 2.783,87 EUR, que era o mesmo desconto das visitas a
        aparecer outra vez, agora do lado errado da conta. */
-    toInvoice: (faturavel !== null && honorariosFaturados !== null && !conflito)
-      ? cent(faturavel - honorariosFaturados) : null,
+    /* Um processo que morreu não deixa nada por faturar. O Monte Só Guest
+       House tem 4.500 € acordados e 1.440 € faturados, e a diferença não é
+       trabalho por cobrar — é trabalho que não se fez e não se vai fazer.
+       Anunciar «faturar o que falta: 3.060 €» é pedir uma fatura que não
+       existe. Quem sabe que o processo acabou escreve-o no projeto, e a
+       conta passa a dizer zero em vez de inventar uma dívida do cliente. */
+    toInvoice: f.billingClosed ? 0
+      : ((faturavel !== null && honorariosFaturados !== null && !conflito
+          && !(parcial && acimaDoLido))
+          ? cent(faturavel - honorariosFaturados) : null),
+    billingClosed: !!f.billingClosed,
     received: received,
     /* Receber mais do que se faturou não é uma dívida negativa. Na Casa em
        Pêra de Cima, 1.650 € faturados contra 2.366,80 € recebidos davam
@@ -402,6 +446,12 @@ NUC.ordenarProjetos = function(lista){
   return (lista || []).slice().sort(NUC.compararProjetos);
 };
 
+function municipal(m){
+  if(!m || typeof m !== "object") return null;
+  return {que:texto(m.que), limite:texto(m.limite), faltam:num(m.faltam),
+          expirado:m.expirado === true, artigo:texto(m.artigo), numero:texto(m.numero)};
+}
+
 NUC.projetoCanonico = function(input){
   input = input || {};
   var saude = lista(input.health).slice();
@@ -427,6 +477,12 @@ NUC.projetoCanonico = function(input){
        que se leria como «desde hoje». */
     waitingSince: texto(input.waitingSince),
     waitingDays: num(input.waitingDays),
+    /* O prazo da câmara, calculado pela projeção a partir do processo
+       municipal escrito. Entrou a 2026-10-27, e de forma aditiva: a
+       projeção já o calculava e o Hoje (prazo passado), o cartão da Câmara
+       e a lista do telemóvel já o liam — mas este contrato deitava-o fora,
+       e nenhum dos três chegou alguma vez a ver um prazo verdadeiro. */
+    municipal: municipal(input.municipal),
     progress: num(input.progress),
     finance: financeiro(input.finance, saude),
     health: saude,
@@ -741,6 +797,10 @@ var NUC = window.NUC || (window.NUC = {});
    identifica-se pelo lugar, «Monte Só» ou «Vale Juncal», e pedir-lhe um
    número é pedir o que não existe. O que separa os dois casos é a via: quem
    diz «Rua» ou «Avenida» está numa morada urbana e deve o número. */
+/* Os estados em que a bola está do nosso lado. É a mesma lista que o Hoje
+   usa para decidir de quem se espera trabalho. */
+var ACAO_DA_CASA = {"Ação CO.RP":1, "Ação OPERE":1};
+
 var VIA_URBANA = /^\s*(rua|avenida|av\.?|travessa|tv\.?|largo|pra[çc]a|praceta|calçada|cal[çc]ada|beco|alameda|estrada|rotunda|escadinhas)\b/i;
 function moradaUrbanaSemNumero(morada){
   var t = String(morada == null ? "" : morada).trim();
@@ -764,6 +824,12 @@ function euros(v){
 }
 
 var CATALOGO = {
+  /* A pasta existe, o trabalho existe, e o processo não. Enquanto não
+     houver ficheiro não há identidade, cliente, fase nem morada — e nada
+     disso se resolve sem primeiro haver onde escrever. */
+  "missing-process": {rotulo:"Inicializar projeto", acao:"inicializar",
+    severity:"media", field:null, blocking:false,
+    message:"esta pasta ainda não tem processo: nada se pode escrever nela enquanto não for iniciado"},
   "missing-canonical-id": {rotulo:"Atribuir identidade", acao:"identidade", severity:"alta", field:"id", blocking:true,
     message:"este projeto ainda não tem identidade canónica: sem ela não se pode ligar com segurança a propostas, faturação ou tarefas"},
   "ambiguous-client": {rotulo:"Confirmar cliente", acao:"cliente", severity:"alta", field:"clientId", blocking:true,
@@ -777,6 +843,14 @@ var CATALOGO = {
           + "se é só a parte da CO.RP — confirmar antes de contar como honorários"},
   "fees-review": {rotulo:"Rever honorários", acao:"honorarios", severity:"alta", field:"finance.fees", blocking:true,
     message:"já foi faturado mais do que os honorários conhecidos — há honorários a rever"},
+  /* A consulta arquiva as propostas de todas as rondas do mesmo trabalho e
+     lê-se uma. O total lido é verdadeiro e não é o do trabalho: enquanto o
+     resto não estiver escrito, não há «por faturar» que se possa afirmar.
+     Não trava o trabalho de arquitetura — trava a conta. */
+  "fees-partial": {rotulo:"Completar honorários", acao:"honorarios", severity:"media",
+    field:"finance.fees", blocking:false,
+    message:"o acordado não está todo lido — a consulta arquiva várias propostas, "
+          + "rondas seguintes do mesmo trabalho, e leu-se uma"},
   /* Recebido acima do faturado. A causa pode ser um adiantamento, uma nota
      de crédito, um pagamento associado ao projeto errado ou uma
      regularização — e nenhuma delas se deduz dos dois números. Diz-se o que
@@ -791,6 +865,20 @@ var CATALOGO = {
   "missing-next-action": {rotulo:"Escrever próxima ação", acao:"proxima-acao",
     severity:"media", field:"nextAction", blocking:false,
     message:"este projeto está em ação da casa e não tem próxima ação definida"},
+  /* Escrito, mas a dizer o que já se sabia. «A aguardar cliente» como
+     próxima ação de um projeto que está a aguardar cliente não diz o que
+     fazer a seguir: diz duas vezes onde se está. No Hoje aparecem lado a
+     lado, a mesma frase na coluna do que precisa e na do porquê, e a linha
+     ocupa o lugar de trabalho verdadeiro. */
+  "next-action-repeats-state": {rotulo:"Escrever próxima ação", acao:"proxima-acao",
+    severity:"media", field:"nextAction", blocking:false,
+    message:"a próxima ação repete o estado do projeto — não diz o que fazer a seguir"},
+  /* Escrito, mas é o nome de uma fase ou de um estado — «Submissão», «Em
+     obra». No Hoje ocupava a coluna do que é preciso fazer sem dizer o que
+     fazer. Pede-se a frase, como quando falta. */
+  "next-action-is-state": {rotulo:"Escrever próxima ação", acao:"proxima-acao",
+    severity:"media", field:"nextAction", blocking:false,
+    message:"a próxima ação diz onde se está, não o que se faz a seguir"},
   /* Duas linhas de horas para o mesmo nome. Escolher uma seria escolher ao
      acaso; somá-las seria contar duas vezes. */
   "ambiguous-hours": {rotulo:"Resolver horas ambíguas", acao:"horas",
@@ -834,6 +922,15 @@ NUC.acaoDaExcecao = function(tipo){
 function idDe(projeto, tipo){
   return "q:" + (projeto.id || projeto.folderRef || projeto.canonicalName || "sem-identidade") + ":" + tipo;
 }
+/* Duas frases iguais a menos de maiúsculas, acentos e pontuação. */
+function mesmaFrase(a, b){
+  function achatar(v){
+    return String(v == null ? "" : v).toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  return achatar(a) === achatar(b);
+}
+
 function excecao(projeto, tipo, extra){
   var b = base(tipo);
   extra = extra || {};
@@ -864,6 +961,14 @@ NUC.qualidadeDoProjeto = function(projeto){
     if(vistos[tipo]) return;
     vistos[tipo] = 1;
     fila.push(excecao(projeto, tipo, extra));
+  }
+
+  /* Sem processo, uma coisa só: abrir o processo. Tudo o resto que se
+     acusaria — identidade, cliente, fase, morada — é consequência disto e
+     resolve-se sozinho quando o ficheiro nascer. */
+  if((projeto.health || []).indexOf("missing-process") >= 0){
+    juntar("missing-process", {sources:["core"], blocking:false});
+    return fila;
   }
   var fin = projeto.finance || {};
   /* Um projeto concluído ou suspenso já não tem trabalho vivo: o que lhe
@@ -902,9 +1007,18 @@ NUC.qualidadeDoProjeto = function(projeto){
   if(!projeto.phase && !fechado) juntar("unknown-phase", {sources:["core"]});
   /* A morada não decide nada: impede abrir o mapa, não decidir o projeto.
      Enquanto bloqueou, 46 projetos entraram na fila por falta de morada e
-     esconderam as exceções que travam mesmo trabalho. */
-  if(!projeto.location) juntar("uncertain-location", {sources:["core"], blocking:false});
-  else if(moradaUrbanaSemNumero(projeto.location))
+     esconderam as exceções que travam mesmo trabalho.
+
+     E na OPERE não se pede de todo. Vendem-se imagens a outros ateliers:
+     não há processo na câmara, não há requerimento, não há visita à obra —
+     a obra é de quem a projeta. Pedir a morada dos quarenta trabalhos
+     enchia a fila com quarenta linhas que ninguém vai preencher e que não
+     serviriam para nada; era a fila inteira a dizer ruído. */
+  var daOpere = String(projeto.brand || "").toLowerCase() === "opere";
+  if(!daOpere){
+    if(!projeto.location) juntar("uncertain-location", {sources:["core"], blocking:false});
+  }
+  if(!daOpere && projeto.location && moradaUrbanaSemNumero(projeto.location))
     juntar("incomplete-location", {sources:["core"], blocking:false});
   /* Faturar acima do acordado mede-se contra o que há para faturar, que
      havendo contrato é o contrato e não a quota da arquitetura. A regra é a
@@ -915,8 +1029,24 @@ NUC.qualidadeDoProjeto = function(projeto){
      refaturada não conta deste lado. */
   var faturadoEmHonorarios = (typeof fin.invoicedFees === "number")
     ? fin.invoicedFees : fin.invoiced;
-  if(faturavel !== null && faturadoEmHonorarios !== null
-     && faturadoEmHonorarios > faturavel)
+  /* Salvo quando o acordado que se leu é de uma ronda e a consulta arquiva
+     mais: aí a faturação não está acima de nada — está acima de uma parte.
+     Quem resolve isto não revê faturas, vai ler as outras propostas. */
+  /* Quem decide se há honorários a rever é o «canonico.js», ao compor o
+     dinheiro: é lá que se sabe do prémio de êxito escrito na proposta, do
+     contrato que não é a quota, e do acordado que só se leu por metade.
+     Aqui repetia-se a conta sem saber nada disso, e a fila de qualidade
+     contradizia a carteira: o Torreão aparecia com «faturado mais do que
+     os honorários» — 4.000 € contra 2.800 € — que é exactamente o prémio
+     do concurso que se ganhou, e que a carteira já dava por explicado.
+
+     Uma segunda opinião sobre o mesmo número não é uma verificação: é uma
+     discrepância à espera de acontecer. Lê-se o que foi decidido. */
+  var saudeDita = projeto.health || [];
+  if(saudeDita.indexOf("fees-partial") >= 0)
+    juntar("fees-partial", {candidates:[faturavel, faturadoEmHonorarios],
+                            sources:["propostas"]});
+  else if(saudeDita.indexOf("fees-review") >= 0)
     juntar("fees-review", {candidates:[faturavel, faturadoEmHonorarios],
                            sources:["propostas","moloni"]});
   /* «Há mais recebimentos do que faturação» sem o número obriga a abrir o
@@ -948,6 +1078,27 @@ NUC.qualidadeDoProjeto = function(projeto){
             + "honorário não depende dela, já está escrito, mas a repartição "
             + "por fases sai daí"});
 
+  /* A próxima ação que só repete o estado. Compara-se pelo texto achatado:
+     «A aguardar câmara» e «A aguardar Câmara» são a mesma frase.
+
+     Só se pede quando a bola está do nosso lado. Um projeto que aguarda o
+     cliente, a Câmara ou um terceiro não tem próxima ação nossa a escrever:
+     o que falta fazer é a outra pessoa fazê-lo, e pedir ali uma frase é
+     pedir trabalho que não existe. Dito pelo Diogo a 2026-09-10. */
+  if(projeto.nextAction && projeto.operationalState
+     && ACAO_DA_CASA[projeto.operationalState]
+     && mesmaFrase(projeto.nextAction, projeto.operationalState))
+    juntar("next-action-repeats-state", {sources:["core"], blocking:false});
+  /* O mesmo cuidado com o que a casa decidiu a 2026-09-10: só se pede quando
+     a bola está do nosso lado. «Em obra» num projeto a aguardar terceiros
+     diz de que se está à espera, e fica. */
+  else if(projeto.nextAction && ACAO_DA_CASA[projeto.operationalState]
+          && typeof NUC.criticaDaProximaAcao === "function"
+          && NUC.criticaDaProximaAcao(projeto.nextAction, null))
+    juntar("next-action-is-state", {sources:["core"], blocking:false,
+      message:"a próxima ação diz «" + projeto.nextAction + "», que é onde se está — "
+            + "escrever o que se faz a seguir"});
+
   /* O que a fonte já concluiu vem em «health» e é honrado tal como veio:
      o Core não repete a leitura para confirmar. */
   (projeto.health || []).forEach(function(h){
@@ -961,12 +1112,34 @@ NUC.qualidadeDoProjeto = function(projeto){
    existir problemas que só aparecem num sítio. Bloqueantes primeiro, e o
    resto por gravidade — sem cortar nada. */
 var PESO = {alta:0, media:1, baixa:2};
-NUC.qualidadeDaCarteira = function(projetos){
-  var fila = [];
+/* Nem toda a exceção se resolve mudando um número. «Foi faturado mais do
+   que os honorários» pode ser a verdade — as visitas à obra faturam-se e
+   não estavam no acordo — e o que falta não é corrigir a conta, é dizer
+   porquê. Sem sítio para o dizer, essas ficam na fila para sempre e quem a
+   lê aprende a ignorá-la.
+
+   A explicação não muda número nenhum e não apaga a exceção: fica escrita
+   ao lado, com quem a escreveu e quando, e a exceção deixa de travar. Se a
+   causa mudar, a exceção volta a ser calculada e a explicação continua lá
+   para se poder discutir — que é diferente de ter desaparecido. */
+NUC.qualidadeDaCarteira = function(projetos, decisoes){
+  var fila = [], d = decisoes || {};
   (projetos || []).forEach(function(p){
-    NUC.qualidadeDoProjeto(p).forEach(function(i){ fila.push(i); });
+    NUC.qualidadeDoProjeto(p).forEach(function(i){
+      var dec = d[i.id];
+      if(dec && (dec.porque || dec.why)){
+        i.explained = {why:String(dec.porque || dec.why),
+                       by:dec.por || dec.by || null,
+                       at:dec.em || dec.at || null};
+        i.blocking = false;
+      }
+      fila.push(i);
+    });
   });
   return fila.sort(function(a, b){
+    /* O que já tem explicação vai para o fim: continua a poder ler-se, mas
+       não é trabalho por fazer. */
+    if(!!a.explained !== !!b.explained) return a.explained ? 1 : -1;
     if(a.blocking !== b.blocking) return a.blocking ? -1 : 1;
     var pa = PESO[a.severity], pb = PESO[b.severity];
     if(pa !== pb) return pa - pb;
@@ -1043,6 +1216,21 @@ NUC.prioridadeHoje = function(item, agora){
   return GRAU.futuro + Math.max(0, 900 - d);
 };
 
+/* De que lado está a bola. O Hoje lia-se como uma lista só, com uma fatura
+   por emitir ao lado de uma espera de três semanas pelo mesmo peso: três
+   perguntas diferentes — o que tenho eu de fazer, de quem estou à espera, e
+   que dinheiro está parado — numa ordem que não respondia a nenhuma. */
+var GRUPO = {task:"casa", meeting:"casa", quality:"casa",
+             billing:"dinheiro", collection:"dinheiro",
+             /* Uma fonte velha é trabalho da casa: quem exporta o SAF-T
+                somos nós, e não há terceiro de quem esperar. */
+             "source-stale":"casa"};
+function grupoDe(dados){
+  if(dados.group) return dados.group;
+  if(dados.type === "next-action") return ACAO_DA_CASA[dados.reason] ? "casa" : "espera";
+  return GRUPO[dados.type] || "casa";
+}
+
 function item(dados){
   return {
     id: dados.id,
@@ -1059,7 +1247,16 @@ function item(dados){
     reason: dados.reason || null,
     dueAt: dados.dueAt || null,
     priority: 0,
-    action: dados.action || null
+    action: dados.action || null,
+    /* Acrescentados depois da forma original, no fim, para quem já lia os
+       dez campos continuar a ler os mesmos. */
+    group: grupoDe(dados),
+    /* Há quantos dias está assim. «A aguardar terceiros» sem «há 23 dias»
+       não deixa decidir se é altura de insistir. */
+    waitingDays: (typeof dados.waitingDays === "number") ? dados.waitingDays : null,
+    /* A marca do trabalho, para o Hoje das duas marcas as poder juntar sem
+       voltar a procurar cada projeto. */
+    brand: dados.brand || null
   };
 }
 function projetoDe(projetos, id){
@@ -1092,9 +1289,13 @@ NUC.itensDeHoje = function(dados){
     if(!t || t.completedAt) return;
     if(t.status && t.status !== "aberta") return;
     var p = projetoDe(projetos, t.projectId);
+    /* O porquê não repete o nome do projeto: o projeto já tem coluna, e a
+       linha ficava a dizer «Edificio Norte no Campus Alameda IST» duas
+       vezes seguidas. A coluna do porquê existe para dizer o que a
+       primeira não diz; sem nada a acrescentar, fica vazia. */
     fila.push(item({id:t.id, type:"task", projectId:t.projectId || null,
       clientId:(p && p.clientId) || t.clientId || null, title:t.title,
-      reason:(p && p.name) || null, dueAt:t.dueAt || null,
+      reason:null, dueAt:t.dueAt || null, brand:(p && p.brand) || null,
       action:"abrir-tarefa"}));
   });
 
@@ -1105,14 +1306,15 @@ NUC.itensDeHoje = function(dados){
     var p = projetoDe(projetos, m.projectId);
     fila.push(item({id:m.id, type:"meeting", projectId:m.projectId || null,
       clientId:(p && p.clientId) || null, title:m.title,
-      reason:(p && p.name) || "reunião de hoje", dueAt:quando,
+      reason:(p && p.name) || "reunião de hoje", dueAt:quando, brand:(p && p.brand) || null,
       action:"abrir-reuniao"}));
   });
 
   (dados.quality || []).forEach(function(q){
     if(!q || !q.blocking) return;
+    var pq = projetoDe(projetos, q.projectId);
     fila.push(item({id:q.id, type:"quality", projectId:q.projectId || null,
-      projectRef:q.projectRef || null,
+      projectRef:q.projectRef || null, brand:(pq && pq.brand) || null,
       title:q.message, reason:q.type, dueAt:null, action:"resolver-qualidade"}));
     fila[fila.length - 1].blocking = true;
   });
@@ -1137,7 +1339,36 @@ NUC.itensDeHoje = function(dados){
         clientId:p.clientId || null,
         title:"Faturar o que falta: " + euros(f.toInvoice),
         reason:"trabalho concluído com saldo por faturar",
-        dueAt:null, action:"faturar"}));
+        brand:p.brand || null, dueAt:null, action:"faturar"}));
+    }
+    /* O prazo da câmara passado sem decisão é uma ação: ou se reclama, ou
+       se invoca o deferimento tácito. Estava escrito no Resumo do projeto e
+       não aparecia no único ecrã onde se decide o dia. */
+    var mun = p.municipal || null;
+    if(mun && mun.expirado){
+      fila.push(item({id:"camara:" + p.id, type:"deadline", projectId:p.id,
+        projectRef:p.folderRef || null, clientId:p.clientId || null,
+        title:"Prazo da câmara passado: " + mun.que
+              + (mun.numero ? (" · proc. " + mun.numero) : ""),
+        reason:"terminou a " + mun.limite + ", há " + Math.abs(mun.faltam) + " dia(s) — "
+               + "pode haver deferimento tácito",
+        brand:p.brand || null, dueAt:null, action:"abrir-projeto"}));
+      fila[fila.length - 1].blocking = true;
+    }else if(mun && typeof mun.faltam === "number" && mun.faltam >= 0 && mun.faltam <= 5){
+      /* Os últimos dias do prazo. Fora do Hoje, o prazo só aparecia no dia
+         seguinte ao fim, já passado: o Rogil chegou ao último dia da
+         decisão do PIP sem uma linha a dizê-lo. A bola é da câmara, e por
+         isso fica nas esperas; um prazo longe continua fora. A régua é a
+         do «urgente» de CAM.prazo (cinco dias). */
+      var lim = String(mun.limite || "").match(/^(\d{2})-(\d{2})-(\d{4})$/);
+      fila.push(item({id:"camara:" + p.id, type:"deadline", projectId:p.id,
+        projectRef:p.folderRef || null, clientId:p.clientId || null,
+        title:"Prazo da câmara: " + mun.que
+              + (mun.numero ? (" · proc. " + mun.numero) : ""),
+        reason:(mun.faltam === 0 ? "termina hoje" : ("termina a " + mun.limite
+               + ", faltam " + mun.faltam + " dia(s)")),
+        dueAt:lim ? (lim[3] + "-" + lim[2] + "-" + lim[1]) : null,
+        group:"espera", brand:p.brand || null, action:"abrir-projeto"}));
     }
     var aberta = p.overdueInvoice || null;
     if(aberta && (aberta.dias === undefined || aberta.dias === null || aberta.dias > 0)){
@@ -1146,10 +1377,35 @@ NUC.itensDeHoje = function(dados){
         title:"Cobrar " + (aberta.documento || "fatura em aberto")
               + (typeof aberta.dias === "number" ? " · " + aberta.dias + " dias" : "")
               + (typeof aberta.valor === "number" ? " · " + euros(aberta.valor) : ""),
-        reason:"fatura em aberto no Moloni",
+        reason:"fatura em aberto no Moloni", brand:p.brand || null,
         dueAt:aberta.data || null, action:"cobrar"}));
     }
   });
+
+  /* ---------- uma fonte que envelheceu sozinha ----------------------------
+     O SAF-T do Moloni acaba no dia em que alguém o exportou, e quem o exporta
+     é uma pessoa. Entre o ficheiro de agosto e o fim de setembro a app
+     mostrou dinheiro de um mês antes sem nada a dizê-lo — e a leitura já
+     automática não resolve isso: um ficheiro que ninguém exporta não tem
+     como entrar.
+
+     Uma linha só, quando a régua da casa diz que a fonte está velha, e com a
+     data à vista. Não bloqueia nada: os números continuam a valer, só não são
+     de hoje. */
+  var fonteDoDinheiro = (dados.sources || {}).finance || null;
+  if(fonteDoDinheiro && fonteDoDinheiro.status === "stale"){
+    /* «dias» é uma função deste módulo: um «var dias» aqui apagava-a em
+       toda a função, e as reuniões de hoje deixavam de ser reconhecidas. */
+    var idade = (typeof fonteDoDinheiro.ageDays === "number")
+      ? fonteDoDinheiro.ageDays : null;
+    fila.push(item({id:"fonte:finance", type:"source-stale",
+      title:"Exportar o SAF-T do Moloni",
+      reason:(fonteDoDinheiro.sourceThrough
+                ? ("a faturação vai até " + fonteDoDinheiro.sourceThrough)
+                : "a faturação não diz até que dia vai")
+             + (idade !== null ? (", há " + idade + " dia(s)") : ""),
+      dueAt:null, action:"abrir-financeiro"}));
+  }
 
   /* ---------- a próxima ação, e a que falta -------------------------------
      Um projeto em «Ação CO.RP» com a próxima ação vazia era saltado aqui: a
@@ -1163,31 +1419,47 @@ NUC.itensDeHoje = function(dados){
      se distinguir de uma lista de palpites. */
   projetos.forEach(function(p){
     if(!p || !ESPERA[p.operationalState]) return;
-    if(p.nextAction){
+    var espera = (typeof p.waitingDays === "number") ? p.waitingDays : null;
+    /* Uma próxima ação da casa que é o nome de uma fase ou de um estado —
+       «Submissão» — não é uma ação: conta como por escrever, e diz-se o que
+       lá está. Nos projetos à espera de terceiros fica como veio: diz de que
+       se espera, e a casa decidiu a 2026-09-10 não pedir ali frase nenhuma. */
+    var eEstado = !!(p.nextAction && ACAO_DA_CASA[p.operationalState]
+      && typeof NUC.criticaDaProximaAcao === "function"
+      && NUC.criticaDaProximaAcao(p.nextAction, null));
+    if(p.nextAction && !eEstado){
       fila.push(item({id:"acao:" + p.id, type:"next-action", projectId:p.id,
-        projectRef:p.folderRef || null,
+        projectRef:p.folderRef || null, brand:p.brand || null, waitingDays:espera,
         clientId:p.clientId || null, title:p.nextAction, reason:p.operationalState,
         dueAt:null, action:"abrir-projeto"}));
       return;
     }
     if(!ACAO_DA_CASA[p.operationalState]) return;
     fila.push(item({id:"acao:" + p.id, type:"next-action", projectId:p.id,
-      projectRef:p.folderRef || null,
+      projectRef:p.folderRef || null, brand:p.brand || null, waitingDays:espera,
+      group:"casa",
       clientId:p.clientId || null,
-      title:p.operationalState + " por definir",
+      title:eEstado ? "Escrever próxima ação" : (p.operationalState + " por definir"),
       /* O nome do projeto já está na coluna ao lado: repeti-lo aqui escrevia
          «Rua das Quintas · Rua das Quintas» e gastava a coluna que devia
          dizer o que resolve a linha. Diz-se isso, no mesmo vocabulário da
          fila de qualidade — «Escrever próxima ação». */
-      reason:(typeof NUC.acaoDaExcecao === "function")
-        ? NUC.acaoDaExcecao("missing-next-action").rotulo
-        : "Escrever próxima ação",
+      reason:eEstado
+        ? ("diz «" + p.nextAction + "», que é onde se está")
+        : ((typeof NUC.acaoDaExcecao === "function")
+            ? NUC.acaoDaExcecao("missing-next-action").rotulo
+            : "Escrever próxima ação"),
       dueAt:null, action:"definir-proxima-acao"}));
   });
 
   fila.forEach(function(i){ i.priority = NUC.prioridadeHoje(i, agora); });
   fila.sort(function(a, b){
     if(a.priority !== b.priority) return b.priority - a.priority;
+    /* No mesmo degrau, o que espera há mais tempo vem primeiro: sem prazo
+       nenhum, é a única medida de quanto já custou esperar. */
+    var wa = (typeof a.waitingDays === "number") ? a.waitingDays : -1;
+    var wb = (typeof b.waitingDays === "number") ? b.waitingDays : -1;
+    if(wa !== wb) return wb - wa;
     return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
   });
   /* «blocking» serviu para pontuar; o contrato do item não o inclui. */
@@ -2329,6 +2601,16 @@ function guardarHandle(h){
   });
 }
 PUB.handleGuardado=function(){
+  /* Com o serviço local (ferramentas/servir/atelier-local.js), o livro vem
+     dele: ligado sempre, como as pastas, e no Safari também. */
+  if(window.__CORP_LOCAL && typeof window.__CORP_LOCAL.ficheiro==="function"){
+    return Promise.resolve(window.__CORP_LOCAL.ficheiro("organizacao")).then(function(h){
+      return h || PUB.handleGuardadoNoBrowser();
+    }).catch(function(){ return PUB.handleGuardadoNoBrowser(); });
+  }
+  return PUB.handleGuardadoNoBrowser();
+};
+PUB.handleGuardadoNoBrowser=function(){
   return abrirBD().then(function(d){
     if(!d)return null;return new Promise(function(ok){var t=d.transaction("h","readonly").objectStore("h").get("organizacao");t.onsuccess=function(){ok(t.result||null);};t.onerror=function(){ok(null);};});
   });

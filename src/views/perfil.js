@@ -9,6 +9,25 @@ const ESTADOS = {
   erro:"a última sincronização falhou"
 };
 
+/* O nome que a saúde usa para cada fonte e o domínio que a frescura usa não
+   são o mesmo: a saúde diz «moloni», a frescura diz «finance». A tradução
+   vive aqui, e só para as fontes que têm data. */
+const DOMINIO = {moloni:"finance", horas:"hours", outlook:"messages",
+                 calendar:"calendar", propostas:"proposals"};
+
+function ateQueDia(f, frescura){
+  const d = DOMINIO[String((f && (f.source || f.nome)) || "")];
+  const info = d && frescura ? frescura[d] : null;
+  if(!info || !info.sourceThrough) return "";
+  /* Uma data depois de hoje é um registo com data futura, não frescura. */
+  const agora = new Date();
+  const hoje = agora.getFullYear() + "-" + String(agora.getMonth() + 1).padStart(2, "0")
+             + "-" + String(agora.getDate()).padStart(2, "0");
+  if(String(info.sourceThrough).slice(0, 10) > hoje)
+    return " · há registos com data futura (" + info.sourceThrough + ")";
+  return " · dados até " + info.sourceThrough;
+}
+
 export function render(modelo){
   modelo = modelo || {};
   const u = modelo.utilizador || null;
@@ -27,7 +46,11 @@ export function render(modelo){
     {rota:"colaboracoes", nome:"Colaborações e prémios",
      nota:"trabalho para outros ateliers, concursos ganhos"},
     {rota:"publicacoes", nome:"Publicações",
-     nota:"o calendário do Organização.xlsx, lido a pedido"}
+     nota:"o calendário do Organização.xlsx, lido a pedido"},
+    {rota:"consultas", nome:"Consultas",
+     nota:"em aberto, adjudicadas, e as que acabaram sem trabalho"},
+    {rota:"qualidade", nome:"Por resolver",
+     nota:"a fila de qualidade inteira, não só o que bloqueia"}
   ].filter(a => a.so !== false);
 
   return '<h1>Perfil</h1>'
@@ -68,6 +91,10 @@ export function render(modelo){
             '<li class="linha"><span class="titulo">' + esc(f.source || f.nome) + '</span>'
             + '<span class="meta">' + esc(f.status || f.estado || "")
             + (f.lastSuccessAt ? " · " + esc(String(f.lastSuccessAt).slice(0, 16)) : "")
+            /* Duas perguntas diferentes, lado a lado: se a leitura correu, e
+               de quando são os números que ela trouxe. Uma leitura de hoje
+               pode trazer um SAF-T que acaba no mês passado. */
+            + esc(ateQueDia(f, modelo.frescura))
             + '</span></li>').join("") + '</ul>'
         : '');
 }

@@ -5,7 +5,7 @@
 
    Um total só se soma com valores que se podem afirmar: o que fica de fora
    diz-se, em vez de desaparecer para a conta ficar bonita. */
-import {esc, euros, dinheiro, vazio} from "../formato.js";
+import {esc, euros, dinheiro, vazio, idadeDaFonte} from "../formato.js";
 
 function somar(projetos, campo){
   let total = 0, contados = 0, fora = 0;
@@ -43,7 +43,10 @@ export function render(modelo){
     .sort((a, b) => b.finance.toInvoice - a.finance.toInvoice)
     .slice(0, 12);
 
+  /* A data antes dos números, não depois: quem abre este ecrã decide com
+     eles, e 924.257 € sem data lê-se como o dinheiro de hoje. */
   return '<h1>Financeiro</h1>'
+    + idadeDaFonte((modelo.frescura || {}).finance)
     + '<div class="cartao"><table class="dinheiro"><tbody>'
     + linha("Honorários", honorarios)
     + linha("Faturado", faturado)
