@@ -38,7 +38,7 @@ function cartaoDaCamara(m){
   return '<div class="cartao"><b>Câmara</b>'
     + '<p>' + esc(m.que || "prazo de decisão") + '</p>'
     + (m.expirado ? '<div class="velho">' + esc(linha) + '</div>'
-                  : '<p class="meta">' + esc(linha) + '</p>')
+                  : (m.limite ? '<p class="meta">' + esc(linha) + '</p>' : ''))
     + '<p class="meta">'
     + [m.artigo ? (/^(art|n\.º)/i.test(m.artigo) ? m.artigo : ("art. " + m.artigo)) : null,
        m.numero ? ("proc. " + m.numero) : null].filter(Boolean).map(esc).join(" · ")
