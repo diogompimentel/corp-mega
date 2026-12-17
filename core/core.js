@@ -1296,6 +1296,10 @@ NUC.itensDeHoje = function(dados){
     fila.push(item({id:t.id, type:"task", projectId:t.projectId || null,
       clientId:(p && p.clientId) || t.clientId || null, title:t.title,
       reason:null, dueAt:t.dueAt || null, brand:(p && p.brand) || null,
+      /* Uma tarefa escrita «Aguardar» é uma espera: ficava em «Da casa»,
+         entre as coisas que temos nós de fazer, a pedir uma ação que não
+         há. Só o verbo no princípio decide; o resto do título não. */
+      group:/^\s*(aguardar|esperar|à espera)\b/i.test(String(t.title || "")) ? "espera" : null,
       action:"abrir-tarefa"}));
   });
 

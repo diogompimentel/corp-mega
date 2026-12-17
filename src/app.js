@@ -101,11 +101,14 @@ function itensDeHoje(){
      «window.NUC»: a fila de Hoje é a mesma nos dois sítios. Sem ele — em
      desenvolvimento — cai-se numa ordenação simples pelo prazo. */
   if(window.NUC && typeof window.NUC.itensDeHoje === "function"){
+    /* A exceção leva o que a resolve, já nas palavras do Core: a vista é
+       pura e não vai buscar o «window». */
     return window.NUC.itensDeHoje({
       projects:estado.projetos, tasks:estado.tarefas, meetings:[],
       quality:estado.qualidade, sources:estado.frescura,
       now:new Date().toISOString()
-    });
+    }).map(i => (i.type === "quality" && i.reason)
+      ? Object.assign({}, i, {rotulo:rotuloDaExcecao(i.reason)}) : i);
   }
   return estado.tarefas
     .filter(t => t.status !== "concluida" && !t.completedAt)

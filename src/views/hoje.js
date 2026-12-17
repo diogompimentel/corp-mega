@@ -114,6 +114,10 @@ function partes(titulo){
   const t = String(titulo || ""), m = t.match(/\s*\(([^()]*)\)/);
   return m ? {titulo:t.replace(m[0], ""), ressalva:m[1]} : {titulo:t, ressalva:""};
 }
+function acaoDaQualidade(i){
+  if(i.type !== "quality" || !i.rotulo || i.rotulo === "Resolver" || mesmaCoisa(i.rotulo, i.title)) return "";
+  return i.rotulo;
+}
 function linha(i, g, n, modelo, comMarca){
   const p = prazo(i.dueAt, modelo.now);
   const proj = projetoDe(i, modelo.projetos);
@@ -124,9 +128,13 @@ function linha(i, g, n, modelo, comMarca){
     : '';
   /* O porquê por inteiro — «trabalho concluído com saldo por faturar» diz
      mais do que «por faturar» —, e só quando não repete o título. */
-  const dito = partes(i.title);
+  /* Numa exceção de qualidade, o título era a explicação e o que fazer não
+     aparecia: lê-se primeiro «Rever honorários», e a explicação por baixo,
+     como no Atelier. */
+  const acao = acaoDaQualidade(i);
+  const dito = acao ? {titulo:acao, ressalva:""} : partes(i.title);
   const porque = [dito.ressalva,
-    String((i.reason && !mesmaCoisa(i.reason, i.title)) ? i.reason
+    String(acao ? i.title : (i.reason && !mesmaCoisa(i.reason, i.title)) ? i.reason
             : (i.type === "task" ? "" : (RAZAO[i.type] || "")))
       .replace(/\b1 dia\(s\)/g, "1 dia").replace(/dia\(s\)/g, "dias")]
     .filter(Boolean).join(" · ");
