@@ -104,7 +104,7 @@ const LISTAS = ["Projects", "Clients", "Tasks", "Consultations", "Conflicts",
    código sabe de cor não se repete numa configuração. */
 export const LISTAS_NECESSARIAS = LISTAS.concat(
   ["ProjectFinance", "NotesDecisions", "Commands", "Users", "AuditLog",
-   "Aliases", "SyncRuns"]);
+   "Aliases", "SyncRuns", "Posts"]);
 const CHAVE = {Projects:"projects", Clients:"clients", Tasks:"tasks",
                Consultations:"consultations", Conflicts:"quality",
                Collaborations:"collaborations", Awards:"awards",

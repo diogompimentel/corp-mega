@@ -25,6 +25,8 @@ import {render as verPerfil} from "./views/perfil.js";
 import {render as verPesquisa} from "./views/pesquisa.js";
 import {render as verPublicacoes} from "./views/publicacoes.js";
 import {criarOrganizacao} from "./organizacao.js";
+import {render as verPosts} from "./views/posts.js";
+import * as POSTS from "./posts.js";
 
 const ROTAS = ["hoje", "projetos", "projeto", "tarefas", "clientes", "financeiro",
                "colaboracoes", "publicacoes", "consultas", "qualidade",
@@ -40,6 +42,11 @@ const estado = {
      um calendário velho em cache seria pior do que nenhum. */
   calendario:null, calendarioLidoEm:null, calendarioALer:false,
   calendarioAGravar:false, calendarioMensagem:null, publicacaoEditando:null,
+  /* Os posts, com aprovação: lidos da List «Posts» a pedido, como o
+     calendário. As imagens vivem na biblioteca do site do Data Hub, em
+     «Publicacoes/Imagens/<pasta do projeto>». */
+  posts:null, postsALer:false, postsAGravar:false, postsMensagem:null, postEditando:null,
+  imagensPorProjeto:{}, miniaturas:{}, sugestoesPosts:[],
   /* Por omissão não se vê o financeiro: o silêncio fecha a porta, não a
      abre. Só uma leitura da List «Users» a abre. */
   financeiro:false,
@@ -50,6 +57,7 @@ const estado = {
 };
 
 let store = null, sync = null, hub = null, router = null, organizacao = null;
+let siteAtual = null, graphAtual = null;
 const palco = () => document.getElementById("palco");
 
 /* ---------- o modelo de cada ecrã --------------------------------------- */
@@ -186,7 +194,12 @@ function pintar(){
                             mensagem:estado.calendarioMensagem,
                             editando:estado.publicacaoEditando,
                             hoje:new Date().toISOString().slice(0, 10),
-                            semRede:typeof navigator !== "undefined" && navigator.onLine === false});
+                            semRede:typeof navigator !== "undefined" && navigator.onLine === false})
+      + verPosts({posts:estado.posts, eu:estado.utilizador && estado.utilizador.upn,
+                  aLer:estado.postsALer, aGravar:estado.postsAGravar,
+                  mensagem:estado.postsMensagem, editando:estado.postEditando,
+                  projetos:estado.projetos, miniaturas:estado.miniaturas,
+                  sugestoes:estado.sugestoesPosts});
   else if(r.nome === "pesquisa")
     html += verPesquisa({consulta:estado.consulta,
                          resultados:procurar(estado.indice, estado.consulta, 30)});
@@ -202,6 +215,10 @@ function pintar(){
   palco().innerHTML = html;
   marcarNavegacao(r.nome);
   ligarGestos();
+  /* Os posts leem-se ao entrar nas Publicações: um botão «Ver os posts»
+     antes de ver o que está para aprovar era um passo a mais. */
+  if(r.nome === "publicacoes" && estado.posts === null && !estado.postsALer && hub && !estado.postsMensagem)
+    setTimeout(lerPosts, 0);
 }
 
 function marcarNavegacao(rota){
@@ -255,6 +272,13 @@ function ligarGestos(){
       if(novo){ novo.focus(); try{ novo.setSelectionRange(onde, onde); }catch(e){} }
     });
   }
+  const projPost = palco().querySelector('[data-campo="post-projeto"]');
+  if(projPost) projPost.addEventListener("change", () => { lerEditor(); trocarProjetoDoPost(projPost.value); });
+  const ficheiroPost = palco().querySelector('[data-campo="post-ficheiro"]');
+  if(ficheiroPost) ficheiroPost.addEventListener("change", () => {
+    const f = ficheiroPost.files && ficheiroPost.files[0];
+    if(f){ lerEditor(); enviarImagemDoPost(f); }
+  });
   const campo = palco().querySelector('[data-campo="pesquisa"]');
   if(campo){
     campo.addEventListener("input", () => {
@@ -303,6 +327,17 @@ async function executar(acao, dados){
     if(acao === "fechar-publicacao"){ estado.publicacaoEditando = null; return pintar(); }
     if(acao === "gravar-publicacao") return gravarPublicacao();
     if(acao === "nova-publicacao") return novaPublicacao();
+    if(acao === "ler-posts") return lerPosts();
+    if(acao === "post-novo") return abrirPost(null);
+    if(acao === "post-editar") return abrirPost(dados.item);
+    if(acao === "post-da-sugestao") return abrirSugestao(Number(dados.item));
+    if(acao === "post-fechar"){ estado.postEditando = null; return pintar(); }
+    if(acao === "post-escolher-imagem"){ lerEditor(); estado.postEditando.imageId = dados.item; return pintar(); }
+    if(acao === "post-guardar") return guardarPost(false);
+    if(acao === "post-guardar-e-pedir") return guardarPost(true);
+    if(acao === "copiar-texto-post") return copiarTextoPost(dados.item);
+    if(acao === "descarregar-imagem-post") return descarregarImagemPost(dados.item);
+    if(acao.indexOf("post-") === 0) return mudarPost(dados.item, acao.slice(5));
   }catch(e){
     estado.erro = e.message || String(e);
     pintar();
@@ -561,6 +596,225 @@ async function actualizarPendentes(){
   estado.sync = p.conflitos ? "erro" : (p.total ? "a-sincronizar" : "ok");
 }
 
+
+/* ---------- os posts -----------------------------------------------------
+   A List «Posts» guarda o estado e quem fez cada passo; a imagem fica na
+   biblioteca do site, para quem aprova a ver sem ter as pastas do Diogo. */
+const PASTA_IMAGENS = "Publicacoes/Imagens";
+function caminhoDrive(rel){
+  return "/sites/" + siteAtual + "/drive/root:/" + rel.split("/").map(encodeURIComponent).join("/");
+}
+function agoraIso(){ return new Date().toISOString(); }
+function nomeDoProjeto(ref){
+  const p = estado.projetos.filter(x => x.folderRef === ref)[0];
+  return p ? (p.name || p.folderRef) : ref;
+}
+async function lerPosts(){
+  if(!hub) return;
+  estado.postsALer = true; estado.postsMensagem = null; pintar();
+  try{
+    const itens = await hub.list("Posts");
+    estado.posts = itens.map(POSTS.doItem).filter(p => !p.brand || p.brand === estado.marca);
+    await contarImagens();
+    estado.sugestoesPosts = POSTS.sugestoes({projetos:estado.projetos, posts:estado.posts,
+      imagens:estado.imagensPorProjeto, hoje:new Date().toISOString().slice(0, 10)});
+    await Promise.all(estado.sugestoesPosts.map(s => imagensDoProjeto(s.projeto.folderRef)
+      .then(l => { s.imagens = l; })));
+    await Promise.all(estado.posts.filter(p => p.imageId && p.status !== "publicado")
+      .map(p => miniatura(p.imageId)));
+  }catch(e){
+    estado.postsMensagem = {ok:false, texto:"Não consegui ler os posts: " + (e.message || String(e))};
+  }
+  estado.postsALer = false;
+  pintar();
+}
+/* Quantas imagens tem cada projeto: uma leitura só, das pastas. */
+async function contarImagens(){
+  try{
+    const r = await graphAtual.get(caminhoDrive(PASTA_IMAGENS) + ":/children?$select=name,folder&$top=999");
+    (r.value || []).forEach(x => {
+      if(x.folder && !Array.isArray(estado.imagensPorProjeto[x.name]))
+        estado.imagensPorProjeto[x.name] = x.folder.childCount || 0;
+    });
+  }catch(e){ if(e.status !== 404) throw e; }
+}
+async function imagensDoProjeto(ref){
+  if(!ref) return [];
+  if(Array.isArray(estado.imagensPorProjeto[ref])) return estado.imagensPorProjeto[ref];
+  let lista = [];
+  try{
+    const r = await graphAtual.get(caminhoDrive(PASTA_IMAGENS + "/" + ref)
+      + ":/children?$expand=thumbnails&$top=200");
+    lista = (r.value || []).filter(x => x.file && /^image\//.test((x.file.mimeType || "")))
+      .map(x => {
+        const t = (x.thumbnails || [])[0] || {};
+        const url = (t.medium || t.large || t.small || {}).url || null;
+        if(url) estado.miniaturas[x.id] = url;
+        return {id:x.id, name:x.name, thumb:url};
+      });
+  }catch(e){ if(e.status !== 404) throw e; }
+  estado.imagensPorProjeto[ref] = lista;
+  return lista;
+}
+async function miniatura(id){
+  if(!id || estado.miniaturas[id]) return;
+  try{
+    const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(id) + "/thumbnails");
+    const t = (r.value || [])[0] || {};
+    const url = (t.medium || t.large || t.small || {}).url;
+    if(url) estado.miniaturas[id] = url;
+  }catch(e){ /* sem miniatura, o cartão diz «sem imagem» */ }
+}
+function porIdDoPost(id){ return (estado.posts || []).filter(p => p.id === id)[0] || null; }
+async function abrirPost(id){
+  const p = id ? porIdDoPost(id) : null;
+  estado.postEditando = p ? Object.assign({}, p)
+    : {novo:true, id:uuid(), brand:estado.marca, status:"rascunho", caption:"", plannedAt:"",
+       projectRef:"", imageId:null};
+  estado.postEditando.imagensDoProjeto = await imagensDoProjeto(estado.postEditando.projectRef);
+  pintar();
+}
+async function abrirSugestao(n){
+  const s = estado.sugestoesPosts[n];
+  if(!s) return;
+  const imgs = await imagensDoProjeto(s.projeto.folderRef);
+  estado.postEditando = {novo:true, id:uuid(), brand:estado.marca, status:"rascunho",
+    projectRef:s.projeto.folderRef, projectName:s.projeto.name || s.projeto.folderRef,
+    plannedAt:s.plannedAt, caption:POSTS.textoSugerido(s.projeto, estado.marca),
+    imageId:(imgs[0] || {}).id || null, imagensDoProjeto:imgs};
+  pintar();
+}
+/* O que está escrito no formulário passa para o estado antes de qualquer
+   repintura — senão escolher uma imagem apagava o texto que se escrevia. */
+function lerEditor(){
+  const e = estado.postEditando;
+  if(!e) return;
+  const v = id => { const el = document.getElementById(id); return el ? el.value : undefined; };
+  const t = v("post-texto"), d = v("post-data"), pr = v("post-projeto");
+  if(t !== undefined) e.caption = t;
+  if(d !== undefined) e.plannedAt = d;
+  if(pr !== undefined) e.projectRef = pr;
+}
+async function trocarProjetoDoPost(ref){
+  const e = estado.postEditando;
+  if(!e) return;
+  e.projectRef = ref; e.projectName = nomeDoProjeto(ref);
+  e.imagensDoProjeto = await imagensDoProjeto(ref);
+  if(!e.imageId && e.imagensDoProjeto[0]) e.imageId = e.imagensDoProjeto[0].id;
+  if(!String(e.caption || "").trim()){
+    const p = estado.projetos.filter(x => x.folderRef === ref)[0];
+    if(p) e.caption = POSTS.textoSugerido(p, estado.marca);
+  }
+  pintar();
+}
+/* Uma fotografia do telemóvel tem 5 a 10 MB; o Graph aceita 4 MB de uma
+   vez. Reduz-se a 2048 px no lado maior, em JPEG — chega para o Instagram. */
+async function reduzir(ficheiro){
+  const bmp = await createImageBitmap(ficheiro);
+  const escala = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * escala); c.height = Math.round(bmp.height * escala);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.9));
+}
+async function enviarImagemDoPost(ficheiro){
+  const e = estado.postEditando;
+  if(!e) return;
+  if(!e.projectRef){ estado.postsMensagem = {ok:false, texto:"Escolha primeiro o projeto."}; return pintar(); }
+  estado.postsAGravar = true; estado.postsMensagem = null; pintar();
+  try{
+    const blob = await reduzir(ficheiro);
+    const nome = new Date().toISOString().slice(0, 10) + "-"
+      + String(ficheiro.name || "imagem").replace(/\.[^.]+$/, "").replace(/[^\w\-]+/g, "_").slice(0, 60) + ".jpg";
+    const item = await graphAtual.escreverBinario(
+      caminhoDrive(PASTA_IMAGENS + "/" + e.projectRef + "/" + nome) + ":/content", blob);
+    delete estado.imagensPorProjeto[e.projectRef];
+    e.imagensDoProjeto = await imagensDoProjeto(e.projectRef);
+    e.imageId = item.id; e.imageName = item.name;
+    await miniatura(item.id);
+  }catch(x){
+    estado.postsMensagem = {ok:false, texto:"Não consegui enviar a imagem: " + (x.message || String(x))};
+  }
+  estado.postsAGravar = false;
+  pintar();
+}
+async function gravarPost(p){
+  const campos = POSTS.paraCampos(p);
+  const existente = (estado.posts || []).filter(x => x.id === p.id)[0];
+  if(existente && existente.__itemId) await hub.atualizar("Posts", existente.__itemId, campos, existente.__etag);
+  else await hub.criar("Posts", campos);
+}
+async function guardarPost(pedir){
+  lerEditor();
+  const e = estado.postEditando;
+  if(!e) return;
+  if(!e.projectRef){ estado.postsMensagem = {ok:false, texto:"Falta o projeto."}; return pintar(); }
+  const eu = estado.utilizador && estado.utilizador.upn;
+  const img = (e.imagensDoProjeto || []).filter(i => i.id === e.imageId)[0];
+  let p = Object.assign({}, e, {projectName:nomeDoProjeto(e.projectRef), updatedAt:agoraIso(),
+                                imageName:img ? img.name : (e.imageName || null),
+                                proposedBy:e.proposedBy || eu});
+  delete p.novo; delete p.imagensDoProjeto; delete p.__itemId; delete p.__etag; delete p.__status;
+  if(pedir){
+    const r = POSTS.aplicar(p, "pedir-aprovacao", eu, agoraIso());
+    if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não pedi aprovação: " + r.erro + "."}; return pintar(); }
+    p = r;
+  }
+  estado.postsAGravar = true; pintar();
+  try{
+    await gravarPost(p);
+    estado.postEditando = null;
+    estado.postsMensagem = {ok:true, texto:pedir ? "Pedido de aprovação enviado." : "Rascunho guardado."};
+    estado.postsAGravar = false;
+    return lerPosts();
+  }catch(x){
+    estado.postsMensagem = {ok:false, texto:(x.conflito ? "Alguém mudou este post entretanto — atualize e volte a tentar. " : "Não gravei: ") + (x.message || "")};
+  }
+  estado.postsAGravar = false;
+  pintar();
+}
+async function mudarPost(id, acao){
+  const p = porIdDoPost(id);
+  if(!p) return;
+  if(acao === "editar") return abrirPost(id);
+  let comentario = null;
+  if(acao === "devolver"){
+    comentario = window.prompt("O que falta mudar neste post?");
+    if(comentario === null) return;
+  }
+  const eu = estado.utilizador && estado.utilizador.upn;
+  const r = POSTS.aplicar(p, acao, eu, agoraIso(), comentario);
+  if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não fiz: " + r.erro + "."}; return pintar(); }
+  const limpo = Object.assign({}, r); delete limpo.__itemId; delete limpo.__etag; delete limpo.__status;
+  estado.postsAGravar = true; pintar();
+  try{
+    await hub.atualizar("Posts", p.__itemId, POSTS.paraCampos(limpo), p.__etag);
+    estado.postsMensagem = {ok:true, texto:{aprovar:"Aprovado.", devolver:"Devolvido com o comentário.",
+      retirar:"Voltou a rascunho.", publicar:"Marcado como publicado.",
+      "pedir-aprovacao":"Pedido de aprovação enviado."}[acao] || "Feito."};
+    estado.postsAGravar = false;
+    return lerPosts();
+  }catch(x){
+    estado.postsMensagem = {ok:false, texto:(x.conflito ? "Alguém mudou este post entretanto — atualize e volte a tentar. " : "Não gravei: ") + (x.message || "")};
+  }
+  estado.postsAGravar = false;
+  pintar();
+}
+async function copiarTextoPost(id){
+  const p = porIdDoPost(id);
+  if(!p) return;
+  try{ await navigator.clipboard.writeText(p.caption || ""); estado.postsMensagem = {ok:true, texto:"Texto copiado."}; }
+  catch(e){ estado.postsMensagem = {ok:false, texto:"Não consegui copiar: selecione o texto à mão."}; }
+  pintar();
+}
+async function descarregarImagemPost(id){
+  const p = porIdDoPost(id);
+  if(!p || !p.imageId) return;
+  const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(p.imageId));
+  const url = r["@microsoft.graph.downloadUrl"];
+  if(url) window.open(url, "_blank", "noopener");
+}
+
 /* ---------- ligar tudo -------------------------------------------------- */
 async function carregarDoHub(){
   if(!hub) throw new Error("sem ligação ao Data Hub");
@@ -686,6 +940,7 @@ async function arrancar(){
         LISTAS_NECESSARIAS.concat(cfg.listas || [])
           .filter((n, i, a) => a.indexOf(n) === i));
       hub = criarDataHub({graph, siteId, listas});
+      siteAtual = siteId; graphAtual = graph;
       const conta = auth.conta();
       const autorizado = await auth.autorizar(hub, conta.username);
       if(!autorizado.permitido){
