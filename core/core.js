@@ -1397,7 +1397,18 @@ NUC.itensDeHoje = function(dados){
      data à vista. Não bloqueia nada: os números continuam a valer, só não são
      de hoje. */
   var fonteDoDinheiro = (dados.sources || {}).finance || null;
-  if(fonteDoDinheiro && fonteDoDinheiro.status === "stale"){
+  /* O SAF-T é mensal: a faturação até ao fim do mês passado é a mais nova
+     que pode haver. A 18-12-2026, com novembro lido, o Hoje pedia o SAF-T
+     de dezembro, que ainda não existe. Decidido pelo atelier nesse dia: só
+     se pede quando falta o mês que já acabou. */
+  var fimDoMesPassado = (function(){
+    var d = agora ? new Date(agora) : new Date();
+    if(isNaN(d.getTime())) return null;
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0)).toISOString().slice(0, 10);
+  })();
+  var mesFechadoLido = !!(fonteDoDinheiro && fimDoMesPassado && fonteDoDinheiro.sourceThrough
+                          && String(fonteDoDinheiro.sourceThrough).slice(0, 10) >= fimDoMesPassado);
+  if(fonteDoDinheiro && fonteDoDinheiro.status === "stale" && !mesFechadoLido){
     /* «dias» é uma função deste módulo: um «var dias» aqui apagava-a em
        toda a função, e as reuniões de hoje deixavam de ser reconhecidas. */
     var idade = (typeof fonteDoDinheiro.ageDays === "number")
