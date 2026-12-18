@@ -1471,6 +1471,50 @@ NUC.itensDeHoje = function(dados){
   return fila;
 };
 
+/* Uma linha por projeto, não uma por tarefa. A revisão automática das peças
+   do PIP abriu dez tarefas na Quinta do Pereiro II e nas Casas no Rogil, e o
+   Hoje ficou com dez linhas de pormenor técnico onde o atelier queria ler
+   «Quinta do Pereiro II: avançar com as especialidades» (17-12-2026).
+
+   É uma maneira de mostrar, não outra fila: «itensDeHoje» continua a dar uma
+   linha por tarefa, com o prazo de cada uma, e é isso que o retrato publica.
+   Aqui as tarefas de um projeto contam-se: com uma próxima ação, juntam-se a
+   ela; sem ela, ficam numa linha com a conta. Uma tarefa sozinha fica como
+   estava, e uma tarefa com prazo também. Não se muda nenhum item recebido — devolve-se outra lista. */
+NUC.hojePorProjeto = function(fila, projetos){
+  fila = (fila || []).slice();
+  var tarefasPorProjeto = {};
+  fila.forEach(function(i){
+    /* Uma tarefa com prazo é um compromisso com dia: fica à vista, sozinha. */
+    if(i && i.type === "task" && i.projectId && i.group !== "espera" && !i.dueAt)
+      (tarefasPorProjeto[i.projectId] = tarefasPorProjeto[i.projectId] || []).push(i);
+  });
+  Object.keys(tarefasPorProjeto).forEach(function(pid){
+    var ts = tarefasPorProjeto[pid];
+    var n = -1;
+    fila.forEach(function(i, k){ if(n < 0 && i.type === "next-action" && i.projectId === pid) n = k; });
+    if(n < 0 && ts.length < 2) return;
+    var conta = ts.length + (ts.length === 1 ? " tarefa por fechar" : " tarefas por fechar");
+    var primeira = fila.indexOf(ts[0]);
+    fila = fila.filter(function(i){ return ts.indexOf(i) < 0; });
+    if(n >= 0){
+      var k = fila.findIndex(function(i){ return i.type === "next-action" && i.projectId === pid; });
+      var acao = Object.assign({}, fila[k]);
+      acao.reason = ACAO_DA_CASA[acao.reason] ? conta : ((acao.reason ? acao.reason + " · " : "") + conta);
+      fila[k] = acao;
+      return;
+    }
+    var p = projetoDe(projetos, pid);
+    var junto = item({id:"tarefas:" + pid, type:"task", projectId:pid,
+      projectRef:(p && p.folderRef) || ts[0].projectRef || null, clientId:ts[0].clientId,
+      brand:ts[0].brand, title:conta.charAt(0).toUpperCase() + conta.slice(1),
+      reason:(p && p.operationalState) || null, dueAt:null, action:"abrir-projeto"});
+    junto.priority = Math.max.apply(null, ts.map(function(t){ return t.priority || 0; }));
+    fila.splice(Math.min(primeira, fila.length), 0, junto);
+  });
+  return fila;
+};
+
 })();
 
 

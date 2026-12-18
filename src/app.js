@@ -103,11 +103,14 @@ function itensDeHoje(){
   if(window.NUC && typeof window.NUC.itensDeHoje === "function"){
     /* A exceção leva o que a resolve, já nas palavras do Core: a vista é
        pura e não vai buscar o «window». */
-    return window.NUC.itensDeHoje({
+    const fila = window.NUC.itensDeHoje({
       projects:estado.projetos, tasks:estado.tarefas, meetings:[],
       quality:estado.qualidade, sources:estado.frescura,
       now:new Date().toISOString()
-    }).map(i => (i.type === "quality" && i.reason)
+    });
+    /* uma linha por projeto, como no Atelier */
+    return (typeof window.NUC.hojePorProjeto === "function"
+      ? window.NUC.hojePorProjeto(fila, estado.projetos) : fila).map(i => (i.type === "quality" && i.reason)
       ? Object.assign({}, i, {rotulo:rotuloDaExcecao(i.reason)}) : i);
   }
   return estado.tarefas

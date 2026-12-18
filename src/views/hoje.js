@@ -15,7 +15,7 @@ const RAZAO = {
   "source-stale":"fonte velha"
 };
 const GRUPOS = [
-  {id:"casa", titulo:"Da casa", vazio:"Nada da casa por fazer."},
+  {id:"casa", titulo:"Para fazer", vazio:"Nada por fazer."},
   {id:"espera", titulo:"À espera de outros", vazio:"Ninguém por quem esperar."},
   {id:"dinheiro", titulo:"Dinheiro", vazio:"Nada por faturar nem por cobrar."}
 ];
@@ -71,7 +71,7 @@ export function render(modelo){
   const cabeca = '<h1>Hoje</h1>'
     + '<p class="sub hoje-data">' + esc(dataDeHoje(modelo.now)) + '</p>'
     + (itens.length
-        ? '<p class="sub hoje-totais"><b>' + por.casa.length + '</b> da casa · <b>'
+        ? '<p class="sub hoje-totais"><b>' + por.casa.length + '</b> para fazer · <b>'
           + por.espera.length + '</b> à espera · '
           + (dinheiro ? '<b>' + esc(euros(dinheiro)) + '</b> por faturar ou cobrar'
                       : '<b>' + por.dinheiro.length + '</b> de dinheiro') + '</p>'
