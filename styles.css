@@ -123,6 +123,30 @@ h2{font-size:.86rem; font-weight:700; margin:26px 0 8px;
 .linha .titulo{font-weight:700; font-size:.98rem;}
 .linha .meta{font-size:.76rem; color:var(--muted);}
 
+/* o número da casa, numa coluna sua à esquerda, como nas pastas */
+.linha.com-num{position:relative; padding-left:46px;}
+.linha .num{position:absolute; left:2px; top:14px; width:36px; font-size:.98rem;
+  color:var(--muted); font-variant-numeric:tabular-nums;}
+.linha.destacado.com-num .num{left:10px;}
+
+/* ---------- faturação por ano e trimestre -------------------------------- */
+.fat-linha{display:grid; grid-template-columns:1fr auto; gap:4px 14px; align-items:baseline;
+  padding:12px 2px; border-top:1px solid var(--linha);}
+.fat-cab{border-top:0; padding-top:0; color:var(--muted); font-size:.78rem;}
+.fat-v{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.fat-linha .leve{display:none; color:var(--muted);}
+summary.fat-linha{cursor:pointer; list-style:none;}
+summary.fat-linha::-webkit-details-marker{display:none;}
+summary .fat-nome::before{content:"›"; display:inline-block; width:14px; color:var(--muted);}
+details[open]>summary .fat-nome::before{content:"⌄";}
+.fat-ano>summary{font-weight:700;}
+.fat-ano>summary .leve{font-weight:400;}
+.fat-tri>summary{padding-left:16px;}
+.fat-docs{list-style:none; margin:0; padding:0; background:var(--soft);}
+.fat-docs .fat-linha{padding:8px 2px 8px 44px; font-size:.86rem;}
+.fat-docs .meta,.fat-tri .meta{font-size:.78rem; font-weight:400; color:var(--muted);}
+.fat-docs .anulada .fat-v{text-decoration:line-through; color:var(--muted);}
+
 /* a informação crítica nunca depende só da cor: leva sempre uma palavra */
 .etiq{
   display:inline-block; align-self:flex-start; margin-top:2px;
@@ -371,8 +395,14 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   /* com duas colunas de detalhe, a do meio começa sempre no mesmo sítio */
   .linha:has(.meta + .meta) .titulo{flex:0 0 38%;}
   .linha .meta:has(+ .meta){margin-left:0; text-align:left;}
+  .linha .meta + .meta{white-space:nowrap;}
   .linha .etiq{align-self:center; margin-top:0; flex:0 0 auto;}
   .linha.destacado{padding-left:18px;}
+  .linha.com-num{padding-left:18px;}
+  .linha .num,.linha.destacado.com-num .num{position:static; flex:0 0 34px; font-size:.96rem;}
+  .fat-linha{grid-template-columns:1fr 120px 110px 120px;}
+  .fat-linha .leve{display:block;}
+  summary.fat-linha:hover{background:var(--soft);}
   .etiq{font-size:.78rem; letter-spacing:0;}
   .vazio{padding:56px 0;}
 

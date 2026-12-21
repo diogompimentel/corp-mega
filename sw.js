@@ -9,7 +9,7 @@
        telemóvel seria pôr lá o que se disse que não ia para lá. Os dados
        operacionais vivem em IndexedDB, que a app controla e limpa.
    ======================================================================= */
-const CACHE = "mega-pwa-v1-7bb1f4797b";
+const CACHE = "mega-pwa-v1-f9eda4447b";
 
 /* A lista sai do bundle, escrita pelo «mobile/build.py» na construção.
    Escrita à mão derivava: uma vista entrava na app e nunca entrava aqui,

@@ -147,6 +147,7 @@ async function juntarFinanceiro(hub, projetos){
           (meu.health || []).filter(h => (p.health || []).indexOf(h) < 0))
       });
     }),
+    faturacao:(finance || []).filter(f => f && Array.isArray(f.documents)),
     semAcesso:false
   };
 }
@@ -158,6 +159,7 @@ export async function carregarCarteira(hub){
   const projetos = await hub.list("Projects");
   const comDinheiro = await juntarFinanceiro(hub, projetos || []);
   carteira.projects = comDinheiro.projetos;
+  carteira.billing = comDinheiro.faturacao || [];
   carteira.semFinanceiro = comDinheiro.semAcesso;
 
   /* ao mesmo tempo: uma a seguir à outra eram oito segundos à espera */
@@ -195,6 +197,20 @@ export async function carregarCarteira(hub){
   if(frescura){
     try{ carteira.frescura = JSON.parse(frescura.Value || frescura.value || "{}"); }
     catch(e){ carteira.frescura = {}; }
+  }
+  /* O que já não existe na origem continua na List: escondia-se atrás de um
+     projeto repetido ou de uma colaboração que já é de um projeto. Sem esta
+     nota do Sync Agent, mostra-se tudo. */
+  const vivos = (carteira.meta || []).filter(m => (m.Key || m.key) === "live")[0];
+  if(vivos){
+    try{
+      const v = JSON.parse(vivos.Value || vivos.value || "{}");
+      ["projects", "clients", "consultations", "collaborations", "awards"].forEach(k => {
+        if(!Array.isArray(v[k]) || !v[k].length) return;
+        const ha = new Set(v[k]);
+        carteira[k] = (carteira[k] || []).filter(x => ha.has(String(x.id)));
+      });
+    }catch(e){ /* nota ilegível: mostra-se tudo */ }
   }
   delete carteira.meta;
   return carteira;

@@ -8,7 +8,7 @@
 
    Os totais contam só o que se sabe, e dizem quantos ficaram de fora. Um
    trabalho sem honorários não é um de zero euros. */
-import {esc, euros, dinheiro, vazio} from "../formato.js";
+import {esc, euros, dinheiro, vazio, numerar, porNumero, celulaDoNumero} from "../formato.js";
 
 /* Somar só o que é número. O resto conta-se, não se soma. */
 function somar(linhas, campo){
@@ -52,18 +52,31 @@ export function render(modelo){
   const rp = {atribuido: somar(prem, p => p.amount),
               faturado: somar(prem, p => p.invoiced)};
 
+  /* A que trabalho da casa pertence: o projeto, se já o há; senão a
+     consulta; num prémio, o concurso. O número é o dessa pasta. */
+  const origem = x => {
+    const p = x.projectId && (modelo.projetos || []).filter(y => y.id === x.projectId)[0];
+    const ref = p ? p.folderRef : (x.consultationRef || x.competitionRef);
+    const o = numerar(ref);
+    return {n:o.n, nome:o.nome, tipo:p ? "Projeto" : (x.consultationRef ? "Consulta" : "Concurso")};
+  };
+  const ordenar = l => l.map(x => ({x, o:origem(x)}))
+    .sort((a, b) => porNumero(a.o, b.o));
+  const quando = d => d ? "fatura " + String(d).slice(0, 7).split("-").reverse().join("/") : "";
+
   let h = '<h1>Colaborações</h1>';
 
   if(cols.length){
     h += '<p class="sub">' + cols.length + ' colaboração(ões)</p>'
       + '<p class="sub">honorários ' + totalDito(rc.honorarios)
       + ' · faturado ' + totalDito(rc.faturado) + '</p>'
-      + '<ul class="lista">' + cols.map(c => {
+      + '<ul class="lista">' + ordenar(cols).map(({x:c, o}) => {
           const f = c.finance || {};
-          return '<li class="linha">'
-            + '<span class="titulo">' + esc(c.clientRef || c.name || "sem referência")
+          return '<li class="linha com-num">' + celulaDoNumero(o.n)
+            + '<span class="titulo">' + esc(o.nome || c.clientRef || c.name || "sem referência")
             + '</span>'
-            + '<span class="meta">' + esc(nomeDe(c.clientId)) + '</span>'
+            + '<span class="meta">' + esc([o.nome ? o.tipo + " " + o.n : nomeDe(c.clientId),
+                o.nome ? c.clientRef : "", quando(c.date)].filter(Boolean).join(" · ")) + '</span>'
             + '<span class="meta">honorários ' + dinheiro(f.fees)
             + ' · faturado ' + dinheiro(f.invoiced) + '</span>'
             + '</li>';
@@ -74,10 +87,10 @@ export function render(modelo){
     h += '<h2>Prémios</h2>'
       + '<p class="sub">' + prem.length + ' prémio(s) · atribuído '
       + totalDito(rp.atribuido) + '</p>'
-      + '<ul class="lista">' + prem.map(p =>
-          '<li class="linha">'
-          + '<span class="titulo">' + esc(p.name || "sem nome") + '</span>'
-          + '<span class="meta">' + esc(p.entity || "sem entidade")
+      + '<ul class="lista">' + ordenar(prem).map(({x:p, o}) =>
+          '<li class="linha com-num">' + celulaDoNumero(o.n)
+          + '<span class="titulo">' + esc(o.nome || p.name || "sem nome") + '</span>'
+          + '<span class="meta">' + esc((o.nome ? o.tipo + " " + o.n + " · " : "") + String(p.entity || "sem entidade").split(" — ")[0])
           + (typeof p.year === "number" ? " · " + p.year : "") + '</span>'
           + '<span class="meta">atribuído ' + dinheiro(p.amount)
           + ' · faturado ' + dinheiro(p.invoiced) + '</span>'

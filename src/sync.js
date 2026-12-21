@@ -101,7 +101,7 @@ export function criarBootstrap({store, carregar}){
       return {stale:true, lastSync:await store.meta("lastSync"),
               frescura:await store.meta("frescura"),
               projects, clients, consultations, tasks, quality,
-              collaborations, awards, notes,
+              collaborations, awards, notes, billing:(await store.meta("billing")) || [],
               erro:String(e && e.message || e)};
     }
 
@@ -118,6 +118,7 @@ export function criarBootstrap({store, carregar}){
       /* A idade de cada fonte guarda-se com o retrato: sem rede, o dinheiro
          em cache continua a poder dizer de quando é. */
       await store.meta("frescura", novo.frescura || null);
+      await store.meta("billing", novo.billing || []);
     }catch(e){ erroAoGuardar = String(e && e.message || e); }
     return Object.assign({stale:false, lastSync:agora, erroAoGuardar}, novo);
   };

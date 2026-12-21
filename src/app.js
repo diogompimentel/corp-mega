@@ -170,15 +170,15 @@ function pintar(){
     html += verQualidade(Object.assign({qualidade:estado.qualidade.map(q =>
       Object.assign({}, q, {rotulo:rotuloDaExcecao(q.type)}))}, comum));
   else if(r.nome === "clientes")
-    html += verClientes(Object.assign({clientes:estado.clientes,
+    html += verClientes(Object.assign({clientes:estado.clientes, consultas:estado.consultas,
                                        destaque:estado.clienteEmFoco}, comum));
   else if(r.nome === "colaboracoes")
     html += verColaboracoes(Object.assign({colaboracoes:estado.colaboracoes,
-                                           premios:estado.premios,
+                                           premios:estado.premios, consultas:estado.consultas,
                                            clientes:estado.clientes}, comum));
   else if(r.nome === "financeiro"){
     html += estado.financeiro
-      ? verFinanceiro(comum)
+      ? verFinanceiro(Object.assign({faturacao:estado.faturacao || []}, comum))
       : '<h1>Financeiro</h1><div class="vazio"><b>Esta área não está disponível '
         + 'para a sua conta.</b><span>Fale com o Diogo ou o João se precisar '
         + 'destes números.</span></div>';
@@ -827,6 +827,7 @@ function mostrarMarca(){
      desapareciam na recarga seguinte. */
   estado.notas = m.notas.map(notaCanonica);
   estado.colaboracoes = m.colaboracoes; estado.premios = m.premios;
+  estado.faturacao = m.faturacao;
   estado.indice = construir({projetos:estado.projetos, clientes:estado.clientes,
                              tarefas:estado.tarefas, consultas:estado.consultas});
 }
@@ -991,7 +992,8 @@ async function sincronizarLocal(){
     store.getAll("consultations"), store.getAll("quality"),
     store.getAll("collaborations"), store.getAll("awards"), store.getAll("notes")
   ]);
-  estado.bruto = {projects, clients, tasks, consultations, quality, collaborations, awards, notes};
+  estado.bruto = {projects, clients, tasks, consultations, quality, collaborations, awards, notes,
+                  billing:(await store.meta("billing")) || []};
   mostrarMarca();
   estado.lastSync = await store.meta("lastSync");
   estado.stale = !!estado.lastSync;

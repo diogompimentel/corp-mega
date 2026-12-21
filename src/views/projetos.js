@@ -3,7 +3,7 @@
    As colunas do desktop não cabem aqui, e encolhê-las daria uma tabela
    ilegível. O que fica é o que se precisa de saber de pé: em que fase está,
    quem tem a bola e quanto falta faturar. */
-import {esc, euros, fase, vazio, avisoVelho} from "../formato.js";
+import {esc, euros, fase, vazio, avisoVelho, numerar, celulaDoNumero} from "../formato.js";
 
 function financeiroCurto(f){
   if(!f) return "";
@@ -57,9 +57,10 @@ export function render(modelo){
            só aparecia se alguém abrisse o projeto. */
         const mun = p.municipal || null;
         const passado = mun && mun.expirado;
-        return '<li><button type="button" class="linha" data-acao="abrir-projeto"'
+        return '<li><button type="button" class="linha com-num" data-acao="abrir-projeto"'
           + ' data-projeto="' + esc(p.id) + '">'
-          + '<span class="titulo">' + esc(p.name || p.folderRef || "sem nome") + '</span>'
+          + celulaDoNumero(numerar(p.folderRef).n)
+          + '<span class="titulo">' + esc(numerar(p.name || p.folderRef).nome || "sem nome") + '</span>'
           + '<span class="meta">' + [fase(p.phase, p.phaseLabel), p.operationalState].filter(Boolean).map(esc).join(" · ")
           + (mun && mun.limite && !passado
               ? " · câmara até " + esc(mun.limite) : "") + '</span>'

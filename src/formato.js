@@ -55,6 +55,30 @@ export function prazo(iso, hoje){
   return {texto:"daqui a " + d + " dia(s)", classe:"etiq"};
 }
 
+/* O número da casa e o nome, separados: o número vai para a esquerda, como
+   nas pastas. «07.», «0_103. Atelier Central_ESCOLA», «106_Desiré Casas» e
+   «0_21, Fragmentos» são todas maneiras em que ele está escrito. */
+export function numerar(...escritos){
+  let n = null, nome = "";
+  escritos.filter(Boolean).forEach(t => {
+    const m = String(t).trim().match(/^(?:0_)?(\d{1,4})\s*(?:[.,_]|-(?!\d))\s*(.*)$/);
+    if(m && n === null) n = Number(m[1]);
+    const resto = m ? m[2] : String(t).trim();
+    if(resto) nome = resto;
+  });
+  return {n, nome:nome.replace(/\s*_+\s*/g, " · ").trim()};
+}
+/* Do mais alto para o mais baixo; o que não tem número fica no fim. */
+export function porNumero(a, b){
+  if(a.n === b.n) return String(a.nome || "").localeCompare(String(b.nome || ""), "pt");
+  if(a.n === null) return 1;
+  if(b.n === null) return -1;
+  return b.n - a.n;
+}
+export function celulaDoNumero(n){
+  return '<span class="num">' + (n === null || n === undefined ? "" : String(n).padStart(2, "0")) + '</span>';
+}
+
 export function vazio(titulo, nota){
   return '<div class="vazio"><b>' + esc(titulo) + '</b>'
     + (nota ? '<span>' + esc(nota) + '</span>' : '') + '</div>';

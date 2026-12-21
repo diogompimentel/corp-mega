@@ -12,7 +12,7 @@
    Não se conta dinheiro neste ecrã. O valor de uma consulta é o da proposta,
    e uma consulta arquiva várias rondas da mesma: somá-las inventaria um
    número que ninguém tem. */
-import {esc, vazio} from "../formato.js";
+import {esc, vazio, numerar, porNumero, celulaDoNumero} from "../formato.js";
 
 /* Adjudicada é um fim; as outras palavras que as consultas usam são muitas e
    não são nossas. Divide-se pelo que decide o que fazer a seguir: o que está
@@ -42,17 +42,22 @@ function nomeDoCliente(id, clientes){
 
 function linha(c, clientes){
   const cliente = nomeDoCliente(c.clientId, clientes);
-  const meta = [c.reference, cliente, c.status].filter(Boolean).join(" · ");
+  const ESTADO = {"aguarda-decisao":"aguarda decisão"};
+  const quem = numerar(c.reference, c.workName);
+  /* a referência que não é um número da casa continua escrita */
+  const meta = [quem.n === null ? c.reference : "", cliente, ESTADO[c.status] || c.status]
+    .filter(Boolean).join(" · ");
+  const cabeca = celulaDoNumero(quem.n)
+    + '<span class="titulo">' + esc(quem.nome || c.reference || "consulta") + '</span>';
   /* Com projeto ligado, a linha abre o projeto. Sem ele, é uma linha que se
      lê e não se toca: a consulta vive no computador. */
   return c.projectId
-    ? '<li><button type="button" class="linha" data-acao="abrir-projeto"'
+    ? '<li><button type="button" class="linha com-num" data-acao="abrir-projeto"'
       + ' data-projeto="' + esc(c.projectId) + '">'
-      + '<span class="titulo">' + esc(c.workName || c.reference || "consulta") + '</span>'
+      + cabeca
       + '<span class="meta">' + esc(meta) + '</span>'
       + '<span class="etiq">abrir projeto</span></button></li>'
-    : '<li class="linha"><span class="titulo">'
-      + esc(c.workName || c.reference || "consulta") + '</span>'
+    : '<li class="linha com-num">' + cabeca
       + '<span class="meta">' + esc(meta) + '</span></li>';
 }
 
@@ -81,7 +86,9 @@ export function render(modelo){
                 "Talvez esteja escrito de outra maneira.")
         : "")
     + GRUPOS.map(g => {
-        const minhas = consultas.filter(c => grupoDe(c) === g.id);
+        const minhas = consultas.filter(c => grupoDe(c) === g.id)
+          .map(c => ({c, o:numerar(c.reference, c.workName)}))
+          .sort((a, b) => porNumero(a.o, b.o)).map(x => x.c);
         /* Um grupo vazio não se esconde quando há filtro nenhum: «nenhuma
            consulta à espera» é uma resposta, e um ecrã que a cala deixa quem
            lê sem saber se procurou mal. Com filtro, esconde-se — o vazio ali

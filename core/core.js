@@ -570,6 +570,8 @@ NUC.colaboracaoCanonica = function(input){
     name: nome,
     canonicalName: nome ? nomeCanonico(nome) : null,
     consultationRef: texto(input.consultationRef),
+    /* a última fatura: diz de quando é o trabalho */
+    date: texto(input.date),
     /* uma colaboração que acabe por gerar projeto fica ligada a ele */
     projectId: texto(input.projectId),
     status: texto(input.status),
@@ -604,6 +606,9 @@ NUC.premioCanonico = function(input){
     amount: num(input.amount),
     invoiced: num(input.invoiced),
     year: num(input.year),
+    /* a pasta de «03. Concursos» e a última fatura */
+    competitionRef: texto(input.competitionRef),
+    date: texto(input.date),
     health: lista(input.health),
     provenance: input.provenance || {},
     createdAt: texto(input.createdAt),

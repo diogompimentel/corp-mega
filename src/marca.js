@@ -23,6 +23,7 @@ export function porMarca(dados, marca){
       c && (!(c.brands || []).length || c.brands.some(minha))),
     tarefas:so(dados.tasks), consultas:so(dados.consultations),
     qualidade:so(dados.quality), notas:so(dados.notes),
-    colaboracoes:so(dados.collaborations), premios:so(dados.awards)
+    colaboracoes:so(dados.collaborations), premios:so(dados.awards),
+    faturacao:so(dados.billing)
   };
 }
