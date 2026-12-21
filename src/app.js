@@ -23,8 +23,6 @@ import {render as verConsultas} from "./views/consultas.js";
 import {render as verQualidade} from "./views/qualidade.js";
 import {render as verPerfil} from "./views/perfil.js";
 import {render as verPesquisa} from "./views/pesquisa.js";
-import {render as verPublicacoes} from "./views/publicacoes.js";
-import {criarOrganizacao} from "./organizacao.js";
 import {render as verPosts} from "./views/posts.js";
 import * as POSTS from "./posts.js";
 
@@ -37,16 +35,13 @@ const estado = {
   colaboracoes:[], premios:[],
   stale:false, lastSync:null, indice:[], consulta:"", filtro:"",
   utilizador:null, sync:"ok", erro:null, marca:"corp", clienteEmFoco:null,
-  /* O calendário editorial não vem do Data Hub: é lido do Organização.xlsx
-     pelo Graph, a pedido, e por isso tem estado próprio. Não se guarda —
-     um calendário velho em cache seria pior do que nenhum. */
-  calendario:null, calendarioLidoEm:null, calendarioALer:false,
-  calendarioAGravar:false, calendarioMensagem:null, publicacaoEditando:null,
-  /* Os posts, com aprovação: lidos da List «Posts» a pedido, como o
-     calendário. As imagens vivem na biblioteca do site do Data Hub, em
+  /* Os posts, com aprovação: o calendário editorial é esta List «Posts»,
+     lida ao entrar no ecrã e nunca guardada em cache. As imagens vivem na biblioteca do site do Data Hub, em
      «Publicacoes/Imagens/<pasta do projeto>». */
   posts:null, postsALer:false, postsAGravar:false, postsMensagem:null, postEditando:null,
-  imagensPorProjeto:{}, miniaturas:{}, sugestoesPosts:[],
+  imagensPorProjeto:{}, miniaturas:{}, sugestoesPosts:[], postAberto:null, mesPosts:null,
+  /* até se saber se há sessão, não se pede a ninguém que a inicie */
+  aLigar:true,
   /* Por omissão não se vê o financeiro: o silêncio fecha a porta, não a
      abre. Só uma leitura da List «Users» a abre. */
   financeiro:false,
@@ -56,7 +51,7 @@ const estado = {
   frescura:{}
 };
 
-let store = null, sync = null, hub = null, router = null, organizacao = null;
+let store = null, sync = null, hub = null, router = null;
 let siteAtual = null, graphAtual = null;
 const palco = () => document.getElementById("palco");
 
@@ -188,18 +183,12 @@ function pintar(){
         + 'destes números.</span></div>';
   }
   else if(r.nome === "publicacoes")
-    html += verPublicacoes({calendario:estado.calendario, marca:estado.marca,
-                            lidoEm:estado.calendarioLidoEm, aLer:estado.calendarioALer,
-                            aGravar:estado.calendarioAGravar,
-                            mensagem:estado.calendarioMensagem,
-                            editando:estado.publicacaoEditando,
-                            hoje:new Date().toISOString().slice(0, 10),
-                            semRede:typeof navigator !== "undefined" && navigator.onLine === false})
-      + verPosts({posts:estado.posts, eu:estado.utilizador && estado.utilizador.upn,
+    html += verPosts({posts:estado.posts, eu:estado.utilizador && estado.utilizador.upn,
                   aLer:estado.postsALer, aGravar:estado.postsAGravar,
                   mensagem:estado.postsMensagem, editando:estado.postEditando,
                   projetos:estado.projetos, miniaturas:estado.miniaturas,
-                  sugestoes:estado.sugestoesPosts});
+                  sugestoes:estado.sugestoesPosts, aberto:estado.postAberto, marca:estado.marca,
+                  mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar});
   else if(r.nome === "pesquisa")
     html += verPesquisa({consulta:estado.consulta,
                          resultados:procurar(estado.indice, estado.consulta, 30)});
@@ -249,7 +238,7 @@ function ligarGestos(){
       const projeto = el.getAttribute("data-projeto");
       const item = el.getAttribute("data-item");
       if(acao.indexOf("abrir-") !== 0) ev.preventDefault();
-      executar(acao, {projeto, item});
+      executar(acao, {projeto, item, rede:el.getAttribute("data-rede")});
     });
   });
   const filtro = palco().querySelector('[data-campo="filtro"]');
@@ -322,20 +311,31 @@ async function executar(acao, dados){
     if(acao === "logout") return auth.logout();
     if(acao === "sincronizar") return sincronizar();
     if(acao === "trocar-marca") return trocarMarca();
-    if(acao === "ler-organizacao") return lerOrganizacao();
-    if(acao === "editar-publicacao") return editarPublicacao(dados.item);
-    if(acao === "fechar-publicacao"){ estado.publicacaoEditando = null; return pintar(); }
-    if(acao === "gravar-publicacao") return gravarPublicacao();
-    if(acao === "nova-publicacao") return novaPublicacao();
     if(acao === "ler-posts") return lerPosts();
     if(acao === "post-novo") return abrirPost(null);
+    if(acao === "post-no-dia") return abrirPost(null, dados.item);
+    if(acao === "cal-mes"){
+      estado.mesPosts = POSTS.somarMeses(estado.mesPosts || POSTS.mesDe(hojeLocal()), Number(dados.item));
+      return pintar();
+    }
+    if(acao === "post-abrir"){
+      estado.postAberto = estado.postAberto === dados.item ? null : dados.item;
+      if(estado.postAberto) await miniatura((porIdDoPost(estado.postAberto) || {}).imageId);
+      return pintar();
+    }
+    if(acao === "post-remarcar") return remarcarPost(dados.item);
+    if(acao === "post-apagar") return apagarPost(dados.item);
     if(acao === "post-editar") return abrirPost(dados.item);
     if(acao === "post-da-sugestao") return abrirSugestao(Number(dados.item));
     if(acao === "post-fechar"){ estado.postEditando = null; return pintar(); }
     if(acao === "post-escolher-imagem"){ lerEditor(); estado.postEditando.imageId = dados.item; return pintar(); }
     if(acao === "post-guardar") return guardarPost(false);
     if(acao === "post-guardar-e-pedir") return guardarPost(true);
-    if(acao === "copiar-texto-post") return copiarTextoPost(dados.item);
+    if(acao === "copiar-texto-post") return copiarTextoPost(dados.item, dados.rede);
+    if(acao === "publicar-rede") return publicarRede(dados.item, dados.rede);
+    if(acao === "post-gerar"){
+      lerEditor(); estado.postEditando = escreverTextos(estado.postEditando); return pintar();
+    }
     if(acao === "descarregar-imagem-post") return descarregarImagemPost(dados.item);
     if(acao.indexOf("post-") === 0) return mudarPost(dados.item, acao.slice(5));
   }catch(e){
@@ -361,96 +361,6 @@ function folha(titulo, corpo, aoConfirmar){
   });
   const campo = d.querySelector("[data-valor]");
   if(campo) campo.focus();
-}
-
-/* ---------- o calendário editorial -------------------------------------
-   Lido a pedido e nunca guardado: o ficheiro é a fonte, e uma cópia no
-   telemóvel passaria a ser uma segunda verdade. Cada gravação relê antes e
-   depois — a mesma regra do desktop, com o «eTag» a fazer no Graph o que
-   ali faz a comparação do conteúdo. */
-function organizador(){
-  if(!organizacao)
-    organizacao = criarOrganizacao({graph:criarGraph({token:auth.token}),
-                                    config:window.CORP_CONFIG || {}});
-  return organizacao;
-}
-function horaCurta(){
-  const d = new Date();
-  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-}
-async function lerOrganizacao(){
-  estado.calendarioALer = true; estado.calendarioMensagem = null; pintar();
-  try{
-    estado.calendario = await organizador().ler();
-    estado.calendarioLidoEm = horaCurta();
-  }catch(e){
-    estado.calendarioMensagem = {ok:false,
-      texto:"Não consegui ler o Organização.xlsx: " + (e.message || String(e))};
-  }
-  estado.calendarioALer = false;
-  pintar();
-}
-function editarPublicacao(id){
-  const lista = (estado.calendario && estado.calendario.publicacoes) || [];
-  estado.publicacaoEditando = lista.filter(p => p.id === id)[0] || null;
-  estado.calendarioMensagem = null;
-  pintar();
-}
-function campoPub(nome){
-  const el = document.getElementById("pub-" + nome);
-  return (el && !el.disabled) ? String(el.value || "").trim() : undefined;
-}
-async function gravarPublicacao(){
-  const alvo = estado.publicacaoEditando;
-  if(!alvo) return;
-  const mudancas = {};
-  ["projeto", "tipo", "data"].forEach(c => {
-    const v = campoPub(c);
-    if(v !== undefined) mudancas[c] = v;
-  });
-  estado.calendarioAGravar = true; estado.calendarioMensagem = null; pintar();
-  try{
-    const r = await organizador().gravar(alvo, mudancas);
-    if(r.modelo){ estado.calendario = r.modelo; estado.calendarioLidoEm = horaCurta(); }
-    if(!r.ok){
-      estado.calendarioMensagem = {ok:false, texto:(r.conflito ? "Não gravei: " : "") + r.porque};
-      if(r.conflito) estado.publicacaoEditando = null;
-    }else{
-      estado.publicacaoEditando = null;
-      const avisos = (r.avisos || []).join("; ");
-      estado.calendarioMensagem = {ok:true,
-        texto:(r.semMudanca ? "Nada mudou — o ficheiro já dizia isso."
-              : "Gravado no Organização.xlsx e confirmado por releitura.")
-              + (avisos ? " Repare: " + avisos + "." : "")};
-    }
-  }catch(e){
-    estado.calendarioMensagem = {ok:false, texto:e.message || String(e)};
-  }
-  estado.calendarioAGravar = false;
-  pintar();
-}
-function novaPublicacao(){
-  folha("Publicação nova",
-    '<label for="np">Projeto / assunto</label><input type="text" id="np" data-valor>'
-    + '<label for="nt">Tipo</label><input type="text" id="nt">'
-    + '<label for="nd">Data</label><input type="date" id="nd">',
-    async projeto => {
-      if(!projeto) return;
-      const tipo = (document.getElementById("nt") || {}).value || "";
-      const data = (document.getElementById("nd") || {}).value || "";
-      estado.calendarioAGravar = true; pintar();
-      try{
-        const r = await organizador().gravarNova(estado.marca, {projeto, tipo, data});
-        if(r.modelo){ estado.calendario = r.modelo; estado.calendarioLidoEm = horaCurta(); }
-        estado.calendarioMensagem = r.ok
-          ? {ok:true, texto:"Escrito no Organização.xlsx e confirmado por releitura."}
-          : {ok:false, texto:r.porque};
-      }catch(e){
-        estado.calendarioMensagem = {ok:false, texto:e.message || String(e)};
-      }
-      estado.calendarioAGravar = false;
-      pintar();
-    });
 }
 
 async function novaTarefa(projectId){
@@ -586,6 +496,9 @@ async function trocarMarca(){
   estado.marca = estado.marca === "corp" ? "opere" : "corp";
   const m = document.getElementById("marcaAtual");
   if(m) m.textContent = estado.marca === "opere" ? "OPERE" : "CO.RP";
+  /* os posts são por marca: os da outra não ficam no ecrã */
+  estado.posts = null; estado.sugestoesPosts = []; estado.postAberto = null;
+  estado.postEditando = null; estado.postsMensagem = null;
   await sincronizar();
 }
 
@@ -605,19 +518,34 @@ function caminhoDrive(rel){
   return "/sites/" + siteAtual + "/drive/root:/" + rel.split("/").map(encodeURIComponent).join("/");
 }
 function agoraIso(){ return new Date().toISOString(); }
+/* O dia daqui, não o de Greenwich: no verão, à meia-noite e meia, o
+   «toISOString» ainda dizia ontem. */
+function hojeLocal(){
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+/* Um post sem projeto (o de Natal, por exemplo) guarda as imagens numa
+   pasta comum. */
+/* O formulário e a resposta a um botão aparecem em cima; quem carregou no
+   fundo da página tem de os ver. */
+function aoTopo(){ window.scrollTo(0, 0); }
+const SEM_PROJETO = "Sem projeto";
+function pastaDoPost(e){ return (e && e.projectRef) || SEM_PROJETO; }
 function nomeDoProjeto(ref){
   const p = estado.projetos.filter(x => x.folderRef === ref)[0];
   return p ? (p.name || p.folderRef) : ref;
 }
-async function lerPosts(){
+/* «guardarMensagem» quando a leitura vem a seguir a uma escrita: apagar
+   ali o «Aprovado.» deixava quem carregou no botão sem resposta. */
+async function lerPosts(guardarMensagem){
   if(!hub) return;
-  estado.postsALer = true; estado.postsMensagem = null; pintar();
+  estado.postsALer = true; if(!guardarMensagem) estado.postsMensagem = null; pintar();
   try{
     const itens = await hub.list("Posts");
     estado.posts = itens.map(POSTS.doItem).filter(p => !p.brand || p.brand === estado.marca);
     await contarImagens();
     estado.sugestoesPosts = POSTS.sugestoes({projetos:estado.projetos, posts:estado.posts,
-      imagens:estado.imagensPorProjeto, hoje:new Date().toISOString().slice(0, 10)});
+      imagens:estado.imagensPorProjeto, hoje:hojeLocal(), marca:estado.marca});
     await Promise.all(estado.sugestoesPosts.map(s => imagensDoProjeto(s.projeto.folderRef)
       .then(l => { s.imagens = l; })));
     await Promise.all(estado.posts.filter(p => p.imageId && p.status !== "publicado")
@@ -666,23 +594,30 @@ async function miniatura(id){
   }catch(e){ /* sem miniatura, o cartão diz «sem imagem» */ }
 }
 function porIdDoPost(id){ return (estado.posts || []).filter(p => p.id === id)[0] || null; }
-async function abrirPost(id){
+/* Os textos das redes, escritos a partir do projeto e da frase. */
+function escreverTextos(e){
+  const p = estado.projetos.filter(x => x.folderRef === e.projectRef)[0] || null;
+  return POSTS.comTextos(e, POSTS.textosSugeridos(window.PUB, {projeto:p, assunto:e.projectName,
+    marca:e.brand, tipo:e.kind, frase:e.phrase}));
+}
+async function abrirPost(id, dia){
   const p = id ? porIdDoPost(id) : null;
   estado.postEditando = p ? Object.assign({}, p)
-    : {novo:true, id:uuid(), brand:estado.marca, status:"rascunho", caption:"", plannedAt:"",
+    : {novo:true, id:uuid(), brand:estado.marca, status:"rascunho", caption:"", plannedAt:dia || POSTS.diasLivres(estado.marca, estado.posts, hojeLocal(), 1)[0],
        projectRef:"", imageId:null};
-  estado.postEditando.imagensDoProjeto = await imagensDoProjeto(estado.postEditando.projectRef);
-  pintar();
+  estado.postEditando.imagensDoProjeto = await imagensDoProjeto(pastaDoPost(estado.postEditando));
+  estado.postsMensagem = null;
+  pintar(); aoTopo();
 }
 async function abrirSugestao(n){
   const s = estado.sugestoesPosts[n];
   if(!s) return;
   const imgs = await imagensDoProjeto(s.projeto.folderRef);
-  estado.postEditando = {novo:true, id:uuid(), brand:estado.marca, status:"rascunho",
+  estado.postEditando = escreverTextos({novo:true, id:uuid(), brand:estado.marca, status:"rascunho",
     projectRef:s.projeto.folderRef, projectName:s.projeto.name || s.projeto.folderRef,
-    plannedAt:s.plannedAt, caption:POSTS.textoSugerido(s.projeto, estado.marca),
-    imageId:(imgs[0] || {}).id || null, imagensDoProjeto:imgs};
-  pintar();
+    plannedAt:s.plannedAt,
+    imageId:(imgs[0] || {}).id || null, imagensDoProjeto:imgs});
+  pintar(); aoTopo();
 }
 /* O que está escrito no formulário passa para o estado antes de qualquer
    repintura — senão escolher uma imagem apagava o texto que se escrevia. */
@@ -690,21 +625,28 @@ function lerEditor(){
   const e = estado.postEditando;
   if(!e) return;
   const v = id => { const el = document.getElementById(id); return el ? el.value : undefined; };
-  const t = v("post-texto"), d = v("post-data"), pr = v("post-projeto");
-  if(t !== undefined) e.caption = t;
+  const d = v("post-data"), pr = v("post-projeto"), a = v("post-assunto"), k = v("post-tipo");
+  const f = v("post-frase"), textos = {};
+  if(f !== undefined) e.phrase = f.trim();
+  POSTS.redesDe(e.brand).forEach(r => {
+    const t = v("post-texto-" + r);
+    if(t !== undefined) textos[r] = t;
+  });
+  Object.assign(e, POSTS.comTextos(e, textos));
   if(d !== undefined) e.plannedAt = d;
+  if(k !== undefined) e.kind = k.trim();
+  if(a !== undefined) e.projectName = a.trim();
   if(pr !== undefined) e.projectRef = pr;
 }
 async function trocarProjetoDoPost(ref){
   const e = estado.postEditando;
   if(!e) return;
-  e.projectRef = ref; e.projectName = nomeDoProjeto(ref);
-  e.imagensDoProjeto = await imagensDoProjeto(ref);
-  if(!e.imageId && e.imagensDoProjeto[0]) e.imageId = e.imagensDoProjeto[0].id;
-  if(!String(e.caption || "").trim()){
-    const p = estado.projetos.filter(x => x.folderRef === ref)[0];
-    if(p) e.caption = POSTS.textoSugerido(p, estado.marca);
-  }
+  e.projectRef = ref; e.projectName = ref ? nomeDoProjeto(ref) : "";
+  /* a imagem era da pasta do projeto anterior */
+  e.imageId = null; e.imageName = null;
+  e.imagensDoProjeto = await imagensDoProjeto(pastaDoPost(e));
+  if(ref && e.imagensDoProjeto[0]) e.imageId = e.imagensDoProjeto[0].id;
+  if(ref && POSTS.redesDe(e.brand).every(r => !POSTS.textoDaRede(e, r).trim())) estado.postEditando = escreverTextos(e);
   pintar();
 }
 /* Uma fotografia do telemóvel tem 5 a 10 MB; o Graph aceita 4 MB de uma
@@ -720,16 +662,15 @@ async function reduzir(ficheiro){
 async function enviarImagemDoPost(ficheiro){
   const e = estado.postEditando;
   if(!e) return;
-  if(!e.projectRef){ estado.postsMensagem = {ok:false, texto:"Escolha primeiro o projeto."}; return pintar(); }
   estado.postsAGravar = true; estado.postsMensagem = null; pintar();
   try{
     const blob = await reduzir(ficheiro);
     const nome = new Date().toISOString().slice(0, 10) + "-"
       + String(ficheiro.name || "imagem").replace(/\.[^.]+$/, "").replace(/[^\w\-]+/g, "_").slice(0, 60) + ".jpg";
     const item = await graphAtual.escreverBinario(
-      caminhoDrive(PASTA_IMAGENS + "/" + e.projectRef + "/" + nome) + ":/content", blob);
-    delete estado.imagensPorProjeto[e.projectRef];
-    e.imagensDoProjeto = await imagensDoProjeto(e.projectRef);
+      caminhoDrive(PASTA_IMAGENS + "/" + pastaDoPost(e) + "/" + nome) + ":/content", blob);
+    delete estado.imagensPorProjeto[pastaDoPost(e)];
+    e.imagensDoProjeto = await imagensDoProjeto(pastaDoPost(e));
     e.imageId = item.id; e.imageName = item.name;
     await miniatura(item.id);
   }catch(x){
@@ -748,10 +689,10 @@ async function guardarPost(pedir){
   lerEditor();
   const e = estado.postEditando;
   if(!e) return;
-  if(!e.projectRef){ estado.postsMensagem = {ok:false, texto:"Falta o projeto."}; return pintar(); }
+  if(!e.projectRef && !e.projectName){ estado.postsMensagem = {ok:false, texto:"Falta o projeto ou o assunto."}; return pintar(); }
   const eu = estado.utilizador && estado.utilizador.upn;
   const img = (e.imagensDoProjeto || []).filter(i => i.id === e.imageId)[0];
-  let p = Object.assign({}, e, {projectName:nomeDoProjeto(e.projectRef), updatedAt:agoraIso(),
+  let p = Object.assign({}, e, {projectName:e.projectRef ? nomeDoProjeto(e.projectRef) : e.projectName, updatedAt:agoraIso(),
                                 imageName:img ? img.name : (e.imageName || null),
                                 proposedBy:e.proposedBy || eu});
   delete p.novo; delete p.imagensDoProjeto; delete p.__itemId; delete p.__etag; delete p.__status;
@@ -760,18 +701,42 @@ async function guardarPost(pedir){
     if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não pedi aprovação: " + r.erro + "."}; return pintar(); }
     p = r;
   }
-  estado.postsAGravar = true; pintar();
+  estado.postsAGravar = true; pintar(); aoTopo();
   try{
     await gravarPost(p);
     estado.postEditando = null;
+    /* o calendário vai para o mês do que se acabou de guardar */
+    if(p.plannedAt) estado.mesPosts = POSTS.mesDe(p.plannedAt);
     estado.postsMensagem = {ok:true, texto:pedir ? "Pedido de aprovação enviado." : "Rascunho guardado."};
     estado.postsAGravar = false;
-    return lerPosts();
+    return lerPosts(true);
   }catch(x){
-    estado.postsMensagem = {ok:false, texto:(x.conflito ? "Alguém mudou este post entretanto — atualize e volte a tentar. " : "Não gravei: ") + (x.message || "")};
+    estado.postsMensagem = {ok:false, texto:porqueNaoGravou(x)};
   }
   estado.postsAGravar = false;
   pintar();
+}
+function porqueNaoGravou(x){
+  return (x.conflito ? "Alguém mudou este post entretanto — atualize e volte a tentar. " : "Não gravei: ") + (x.message || "");
+}
+/* Uma escrita sobre um post que já existe: escreve, diz o que fez e relê. */
+async function escreverPost(fazer, mensagem){
+  estado.postsAGravar = true; pintar(); aoTopo();
+  try{
+    await fazer();
+    estado.postsMensagem = {ok:true, texto:mensagem};
+    estado.postsAGravar = false;
+    return lerPosts(true);
+  }catch(x){
+    estado.postsMensagem = {ok:false, texto:porqueNaoGravou(x)};
+  }
+  estado.postsAGravar = false;
+  pintar();
+}
+function semMarcasDoItem(p){
+  const limpo = Object.assign({}, p);
+  delete limpo.__itemId; delete limpo.__etag; delete limpo.__status;
+  return limpo;
 }
 async function mudarPost(id, acao){
   const p = porIdDoPost(id);
@@ -785,25 +750,44 @@ async function mudarPost(id, acao){
   const eu = estado.utilizador && estado.utilizador.upn;
   const r = POSTS.aplicar(p, acao, eu, agoraIso(), comentario);
   if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não fiz: " + r.erro + "."}; return pintar(); }
-  const limpo = Object.assign({}, r); delete limpo.__itemId; delete limpo.__etag; delete limpo.__status;
-  estado.postsAGravar = true; pintar();
-  try{
-    await hub.atualizar("Posts", p.__itemId, POSTS.paraCampos(limpo), p.__etag);
-    estado.postsMensagem = {ok:true, texto:{aprovar:"Aprovado.", devolver:"Devolvido com o comentário.",
-      retirar:"Voltou a rascunho.", publicar:"Marcado como publicado.",
-      "pedir-aprovacao":"Pedido de aprovação enviado."}[acao] || "Feito."};
-    estado.postsAGravar = false;
-    return lerPosts();
-  }catch(x){
-    estado.postsMensagem = {ok:false, texto:(x.conflito ? "Alguém mudou este post entretanto — atualize e volte a tentar. " : "Não gravei: ") + (x.message || "")};
-  }
-  estado.postsAGravar = false;
-  pintar();
+  return escreverPost(
+    () => hub.atualizar("Posts", p.__itemId, POSTS.paraCampos(semMarcasDoItem(r)), p.__etag),
+    {aprovar:"Aprovado.", devolver:"Devolvido com o comentário.",
+     retirar:"Voltou a rascunho.", publicar:"Marcado como publicado.",
+     "pedir-aprovacao":"Pedido de aprovação enviado."}[acao] || "Feito.");
 }
-async function copiarTextoPost(id){
+function remarcarPost(id){
   const p = porIdDoPost(id);
   if(!p) return;
-  try{ await navigator.clipboard.writeText(p.caption || ""); estado.postsMensagem = {ok:true, texto:"Texto copiado."}; }
+  folha("Mudar data", '<label for="nova-data">Data</label><input type="date" id="nova-data" data-valor value="'
+    + String(p.plannedAt || "").slice(0, 10) + '">', data => {
+      const r = POSTS.remarcar(p, data, agoraIso());
+      if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não mudei: " + r.erro + "."}; return pintar(); }
+      estado.mesPosts = POSTS.mesDe(r.plannedAt);
+      escreverPost(() => hub.atualizar("Posts", p.__itemId, POSTS.paraCampos(semMarcasDoItem(r)), p.__etag),
+                   "Data mudada.");
+    });
+}
+async function apagarPost(id){
+  const p = porIdDoPost(id);
+  if(!p || !POSTS.podeApagar(p)) return;
+  if(!window.confirm("Apagar «" + (p.projectName || p.projectRef || "post") + "» do calendário?")) return;
+  estado.postAberto = null;
+  return escreverPost(() => hub.apagar("Posts", p.__itemId, p.__etag), "Apagado do calendário.");
+}
+function publicarRede(id, rede){
+  const p = porIdDoPost(id);
+  if(!p) return;
+  const r = POSTS.publicarNaRede(p, rede, estado.utilizador && estado.utilizador.upn, agoraIso());
+  if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não fiz: " + r.erro + "."}; return pintar(); }
+  return escreverPost(
+    () => hub.atualizar("Posts", p.__itemId, POSTS.paraCampos(semMarcasDoItem(r)), p.__etag),
+    r.status === "publicado" ? "Publicado em todas as redes." : "Publicado no " + POSTS.REDES[rede].nome + ".");
+}
+async function copiarTextoPost(id, rede){
+  const p = porIdDoPost(id);
+  if(!p) return;
+  try{ await navigator.clipboard.writeText(POSTS.textoDaRede(p, rede || "instagram")); estado.postsMensagem = {ok:true, texto:"Texto copiado."}; }
   catch(e){ estado.postsMensagem = {ok:false, texto:"Não consegui copiar: selecione o texto à mão."}; }
   pintar();
 }
@@ -926,7 +910,7 @@ async function arrancar(){
 
   let r = {ok:false};
   try{ r = await auth.init(cfg); }
-  catch(e){ estado.erro = "Autenticação indisponível: " + (e.message || e); }
+  catch(e){ estado.aLigar = false; estado.erro = "Autenticação indisponível: " + (e.message || e); }
   if(r.ok && auth.conta()){
     const graph = criarGraph({token:auth.token});
     try{
@@ -939,22 +923,25 @@ async function arrancar(){
       const listas = await provisorio.descobrirListas(
         LISTAS_NECESSARIAS.concat(cfg.listas || [])
           .filter((n, i, a) => a.indexOf(n) === i));
-      hub = criarDataHub({graph, siteId, listas});
       siteAtual = siteId; graphAtual = graph;
+      hub = criarDataHub({graph, siteId, listas});
       const conta = auth.conta();
       const autorizado = await auth.autorizar(hub, conta.username);
       if(!autorizado.permitido){
         estado.erro = "Acesso negado: " + autorizado.razao;
-        hub = null; pintar(); return;
+        hub = null; estado.aLigar = false; pintar(); return;
       }
       estado.utilizador = {upn:conta.username, nome:conta.name, papel:autorizado.papel};
       estado.financeiro = podeVerFinanceiro(autorizado.registo);
+      estado.aLigar = false;
       await sincronizar();
     }catch(e){
+      estado.aLigar = false;
       estado.erro = "Não foi possível ligar ao Data Hub: " + (e.message || e);
       pintar();
     }
   }else{
+    estado.aLigar = false;
     pintar();
   }
 

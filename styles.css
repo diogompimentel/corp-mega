@@ -71,7 +71,7 @@ body{
 
 .fundo{
   position:fixed; bottom:0; left:0; right:0; z-index:10;
-  display:grid; grid-template-columns:repeat(4,1fr);
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
   padding-bottom:env(safe-area-inset-bottom);
   background:var(--fundo); border-top:1px solid var(--linha);
 }
@@ -219,7 +219,7 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
      do Atelier — não esticada por todo o ecrã */
   .fundo{
     top:52px; bottom:auto;
-    grid-template-columns:repeat(4,minmax(0,132px));
+    grid-template-columns:repeat(5,minmax(0,132px));
     justify-content:start;
     padding:0 max(var(--esp),calc((100vw - 1040px)/2));
     border-top:0; border-bottom:1px solid var(--linha);
@@ -315,3 +315,40 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .posts{grid-template-columns:repeat(2, minmax(0, 1fr));}
   .post-img{width:160px; height:160px; flex-basis:160px;}
 }
+
+/* ---------- calendário ----------------------------------------------------
+   A mesma grelha nos dois ecrãs. No telemóvel um dia tem uns 50 px: o post
+   é uma barra com a cor do estado, e o nome lê-se ao tocar. */
+.cal-barra{display:flex; align-items:center; justify-content:space-between; gap:12px; margin:8px 0;}
+.cal-barra h2{margin:0; font-size:1.1rem;}
+.cal-barra .acao{width:var(--tap-min); padding:0; flex:0 0 auto;}
+.cal{width:100%; table-layout:fixed; border-collapse:collapse; background:var(--papel); margin-bottom:var(--esp);}
+.cal th{font-weight:400; font-size:12px; color:var(--muted); padding:6px 0;}
+.cal td{border:1px solid var(--linha); vertical-align:top; height:76px; padding:0 2px 4px;}
+.cal-fora{background:var(--soft);}
+.cal-dia{display:block; width:100%; min-height:32px; padding:4px; border:0; background:none; font:inherit;
+  font-size:13px; text-align:left; color:var(--muted); cursor:pointer;}
+.cal-hoje .cal-dia{color:var(--tinta); font-weight:700; text-decoration:underline;}
+.cal-post{display:block; width:100%; min-height:24px; margin-top:2px; padding:2px 4px; font:inherit; font-size:12px;
+  line-height:1.3; text-align:left; background:var(--papel); color:var(--tinta); border:1px solid var(--linha);
+  border-left:4px solid var(--muted); border-radius:var(--raio); cursor:pointer; overflow:hidden;}
+.cal-post span{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.cal-post.etiq-para-aprovar{border-left-color:var(--aviso);}
+.cal-post.etiq-aprovado{border-left-color:var(--ok);}
+.cal-post.etiq-devolvido{border-left-color:var(--erro);}
+.cal-post.etiq-publicado{border-left-color:var(--linha); color:var(--muted);}
+.cal-aberto{outline:2px solid var(--tinta);}
+@media (max-width:599px){ .cal-post span{font-size:10px;} .cal-post{padding:2px;} }
+@media (min-width:900px){
+  .cal td{height:104px; padding:0 6px 6px;}
+  .cal-post{font-size:13px;}
+  .cal-post span{white-space:normal;}
+  .cal-detalhe{grid-template-columns:1fr;}
+}
+.post .acoes{grid-template-columns:repeat(2,minmax(0,1fr)); margin:8px 0;}
+.cal-nota{margin:0 0 8px; text-align:center;}
+.cal-certo{box-shadow:inset 0 3px 0 var(--tinta);}
+.cal-certo .cal-dia{color:var(--tinta);}
+.cal-hora{font-size:11px; color:var(--muted);}
+.post .mais{margin:0; border-top:1px solid var(--linha);}
+.post .mais[open]{padding-bottom:4px;}

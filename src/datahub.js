@@ -64,6 +64,13 @@ export function criarDataHub({graph, siteId, listas}){
                        campos, etag ? {"If-Match":etag} : undefined);
   }
 
+  /* Apagar também leva o ETag: não se apaga uma linha que outra pessoa
+     acabou de mudar. O SharePoint guarda-a na reciclagem do site. */
+  async function apagar(nome, itemId, etag){
+    return graph.apagar(base() + "/lists/" + idDaLista(nome) + "/items/" + itemId,
+                        etag ? {"If-Match":etag} : undefined);
+  }
+
   /* Descobrir os ids das Lists uma vez, e guardá-los. */
   async function descobrirListas(nomes){
     const r = await graph.get(base() + "/lists");
@@ -75,7 +82,7 @@ export function criarDataHub({graph, siteId, listas}){
     return mapa;
   }
 
-  return {list, get, criar, atualizar, descobrirListas};
+  return {list, get, criar, atualizar, apagar, descobrirListas};
 }
 
 /* ---------- a carteira toda, sem tudo ou nada ---------------------------

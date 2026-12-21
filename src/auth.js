@@ -12,9 +12,8 @@
 
 const ESCOPOS_BASE = ["User.Read"];
 /* «Sites.ReadWrite.All» é o Data Hub — as Lists onde vivem os projetos.
-   «Files.ReadWrite.All» é o Organização.xlsx, que não está numa List: está
-   no OneDrive do «geral@», e quem entra na app é outra conta. O escopo
-   delegado significa «os ficheiros a que o utilizador já tem acesso» — não
+   «Files.ReadWrite.All» são os ficheiros: as imagens dos posts, na
+   biblioteca do site. O escopo delegado significa «os ficheiros a que o utilizador já tem acesso» — não
    abre nada que a pessoa não pudesse abrir pelo browser. */
 const ESCOPOS_DADOS = ["https://graph.microsoft.com/Sites.ReadWrite.All",
                        "https://graph.microsoft.com/Files.ReadWrite.All"];

@@ -1,10 +1,15 @@
-/* POSTS — sugerir, pedir aprovação, aprovar, publicar.
+/* PUBLICAÇÕES — o calendário, e o caminho de cada post até sair.
+
+   O calendário vive aqui e só aqui (pedido do atelier a 2026-12-21: «quero
+   gerir dentro da app»). Já não se lê nem se escreve o Organização.xlsx.
 
    Vista pura: recebe o modelo, devolve HTML. Serve o telemóvel e o
    computador — é a mesma página, e num ecrã largo os cartões ficam lado a
    lado. */
 import {esc} from "../formato.js";
-import {ROTULO, acoesPossiveis, porSeccao} from "../posts.js";
+import {ROTULO, acoesPossiveis, porSeccao, podeRemarcar, podeApagar,
+        calendarioDoMes, mesDe, eDiaDePost, horarioDe,
+        REDES, redesDe, textoDaRede} from "../posts.js";
 
 function dataPt(s){
   if(!s) return "sem data";
@@ -26,26 +31,89 @@ const BOTAO = {
   "retirar":["Retirar", ""], "publicar":["Marcar publicado", " acao-forte"]
 };
 
+function nomeDoPost(p){ return nomeLimpo(p.projectName || p.projectRef) || "Sem assunto"; }
+function mesPt(mes){
+  const t = new Date(mes + "-01T12:00:00Z").toLocaleDateString("pt-PT", {month:"long", year:"numeric", timeZone:"UTC"});
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+
+function calendario(m){
+  const mes = m.mes || mesDe(m.hoje || new Date().toISOString());
+  let h = '<div class="cal-barra">'
+    + '<button type="button" class="acao" data-acao="cal-mes" data-item="-1" aria-label="Mês anterior">‹</button>'
+    + '<h2>' + esc(mesPt(mes)) + '</h2>'
+    + '<button type="button" class="acao" data-acao="cal-mes" data-item="1" aria-label="Mês seguinte">›</button>'
+    + '</div>'
+    + '<p class="sub cal-nota">Às ' + esc(horarioDe(m.marca).nome) + ', ' + esc(horarioDe(m.marca).hora) + '</p>'
+    + '<table class="cal"><thead><tr>'
+    + DIAS.map(d => '<th scope="col">' + d + '</th>').join("") + '</tr></thead><tbody>';
+  calendarioDoMes(m.posts, mes).forEach(s => {
+    h += '<tr>' + s.map(d =>
+      '<td class="' + (d.dentro ? "" : "cal-fora") + (d.iso === m.hoje ? " cal-hoje" : "")
+      + (eDiaDePost(m.marca, d.iso) ? " cal-certo" : "") + '">'
+      + '<button type="button" class="cal-dia" data-acao="post-no-dia" data-item="' + d.iso + '"'
+      + ' aria-label="Post novo a ' + esc(dataPt(d.iso)) + '">' + Number(d.iso.slice(8))
+      + (eDiaDePost(m.marca, d.iso) ? '<span class="cal-hora"> ' + esc(horarioDe(m.marca).hora) + '</span>' : '') + '</button>'
+      + d.posts.map(p => {
+          const atrasado = m.hoje && d.iso < m.hoje && p.status !== "publicado";
+          const estado = (ROTULO[p.status] || p.status) + (atrasado ? ", a data passou" : "");
+          return '<button type="button" class="cal-post etiq-' + esc(p.status)
+            + (p.id === m.aberto ? ' cal-aberto' : '') + '" data-acao="post-abrir" data-item="' + esc(p.id) + '"'
+            + ' title="' + esc(nomeDoPost(p) + " · " + estado) + '"'
+            + ' aria-label="' + esc(nomeDoPost(p) + ", " + estado) + '">'
+            + '<span>' + esc(nomeDoPost(p)) + '</span></button>';
+        }).join("")
+      + '</td>').join("") + '</tr>';
+  });
+  return h + '</tbody></table>';
+}
+
+/* O texto de cada rede, dobrado menos o primeiro. Num post aprovado, cada
+   rede leva os três passos: copiar, abrir, dizer que saiu. */
+function redes(p, m){
+  const lista = redesDe(p.brand || m.marca);
+  const saiu = p.published || {};
+  return lista.map((r, n) => {
+    const feito = !!saiu[r] || p.status === "publicado";
+    const bot = (a, t, forte) => '<button type="button" class="acao' + (forte ? ' acao-forte' : '') + '" data-acao="' + a
+      + '" data-item="' + esc(p.id) + '" data-rede="' + r + '"' + (m.aGravar ? ' disabled' : '') + '>' + esc(t) + '</button>';
+    const texto = textoDaRede(p, r);
+    return '<details class="mais"' + (n === 0 && lista.length === 1 || (p.status === "aprovado" && !feito && r === lista.filter(x => !saiu[x])[0]) ? ' open' : '') + '>'
+      + '<summary>' + esc(REDES[r].nome) + (feito ? ' · publicado' : (texto.trim() ? '' : ' · sem texto')) + '</summary>'
+      + '<pre class="post-texto">' + esc(texto) + '</pre>'
+      + (p.status === "aprovado" && !feito
+          ? '<div class="acoes">' + bot("copiar-texto-post", "Copiar texto")
+            + '<a class="acao" href="' + REDES[r].abrir + '" target="_blank" rel="noopener">Abrir ' + esc(REDES[r].nome) + '</a>'
+            + bot("publicar-rede", "Já publiquei", true) + '</div>' : '')
+      + '</details>';
+  }).join("");
+}
+
 function cartao(p, m){
   const acoes = acoesPossiveis(p, m.eu);
   return '<li class="post">'
     + imagem((m.miniaturas || {})[p.imageId], p.imageName)
     + '<div class="post-corpo">'
     + '<span class="etiq etiq-' + esc(p.status) + '">' + esc(ROTULO[p.status] || p.status) + '</span>'
-    + '<b>' + esc(nomeLimpo(p.projectName || p.projectRef) || "Sem projeto") + '</b>'
-    + '<p class="sub">' + esc(dataPt(p.plannedAt))
+    + '<b>' + esc(nomeDoPost(p)) + '</b>'
+    + '<p class="sub">' + esc(dataPt(p.plannedAt)) + (p.plannedAt ? ', ' + esc(horarioDe(p.brand || m.marca).hora) : '')
+    + (m.hoje && p.plannedAt && String(p.plannedAt).slice(0, 10) < m.hoje && p.status !== "publicado" ? ' (a data passou)' : '')
+    + (p.kind ? ' · ' + esc(p.kind) : '')
     + (p.proposedBy ? ' · proposto por ' + esc(pessoa(p.proposedBy)) : '')
     + (p.approvedBy ? ' · aprovado por ' + esc(pessoa(p.approvedBy)) : '')
     + (p.publishedAt ? ' · publicado a ' + esc(dataPt(p.publishedAt)) : '') + '</p>'
     + (p.comment ? '<p class="post-comentario">«' + esc(p.comment) + '»</p>' : '')
-    + '<pre class="post-texto">' + esc(p.caption || "") + '</pre>'
-    + (p.status === "aprovado"
-        ? '<div class="acoes"><button type="button" class="acao" data-acao="copiar-texto-post" data-item="' + esc(p.id) + '">Copiar texto</button>'
-          + (p.imageId ? '<button type="button" class="acao" data-acao="descarregar-imagem-post" data-item="' + esc(p.id) + '">Descarregar imagem</button>' : '')
-          + '</div>' : '')
-    + (acoes.length ? '<div class="acoes">' + acoes.map(a =>
+    + redes(p, m)
+    + (p.status === "aprovado" && p.imageId
+        ? '<div class="acoes"><button type="button" class="acao" data-acao="descarregar-imagem-post" data-item="' + esc(p.id) + '">Descarregar imagem</button></div>' : '')
+    + (acoes.length ? '<div class="acoes">' + acoes.filter(a => a !== "publicar").map(a =>
         '<button type="button" class="acao' + BOTAO[a][1] + '" data-acao="post-' + a + '" data-item="'
         + esc(p.id) + '"' + (m.aGravar ? ' disabled' : '') + '>' + esc(BOTAO[a][0]) + '</button>').join("") + '</div>' : '')
+    + (podeRemarcar(p) ? '<div class="acoes">'
+        + '<button type="button" class="acao" data-acao="post-remarcar" data-item="' + esc(p.id) + '"' + (m.aGravar ? ' disabled' : '') + '>Mudar data</button>'
+        + (podeApagar(p) ? '<button type="button" class="acao" data-acao="post-apagar" data-item="' + esc(p.id) + '"' + (m.aGravar ? ' disabled' : '') + '>Apagar</button>' : '')
+        + '</div>' : '')
     + '</div></li>';
 }
 
@@ -62,11 +130,16 @@ function editor(m){
     + '<h2>' + (e.novo ? "Post novo" : "Editar post") + '</h2>'
     + '<label for="post-projeto">Projeto</label>'
     + '<select id="post-projeto" data-campo="post-projeto">'
-    + '<option value="">— escolher —</option>'
+    + '<option value="">Sem projeto (escrever o assunto)</option>'
     + (m.projetos || []).map(p => '<option value="' + esc(p.folderRef) + '"'
         + (p.folderRef === e.projectRef ? ' selected' : '') + '>'
         + esc(nomeLimpo(p.name || p.folderRef)) + '</option>').join("")
     + '</select>'
+    + (e.projectRef ? '' : '<label for="post-assunto">Assunto</label>'
+        + '<input type="text" id="post-assunto" value="' + esc(e.projectName || "") + '" placeholder="ex.: Natal">')
+    + '<label for="post-tipo">Tipo</label>'
+    + '<input type="text" id="post-tipo" list="post-tipos" value="' + esc(e.kind || "") + '">'
+    + '<datalist id="post-tipos"><option value="Imagem"><option value="Imagem/Desenho"><option value="Desenho"><option value="Foto obra"></datalist>'
     + '<label for="post-data">Data</label>'
     + '<input type="date" id="post-data" value="' + esc(String(e.plannedAt || "").slice(0, 10)) + '">'
     + '<label>Imagem</label>'
@@ -76,12 +149,16 @@ function editor(m){
             + ' data-acao="post-escolher-imagem" data-item="' + esc(i.id) + '" aria-pressed="'
             + (i.id === e.imageId ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
             + imagem(i.thumb, i.name) + '</button>').join("") + '</div>'
-        : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto no Data Hub. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele.') + '</p>')
+        : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
     + '<label for="post-ficheiro">Ou enviar outra imagem</label>'
     + '<input type="file" id="post-ficheiro" accept="image/*" data-campo="post-ficheiro">'
-    + '<label for="post-texto">Texto</label>'
-    + '<textarea id="post-texto" rows="7">' + esc(e.caption || "") + '</textarea>'
-    + (/\[falta:/.test(e.caption || "") ? '<p class="sub">O que está entre parêntesis retos falta no projeto: confirme e escreva antes de pedir aprovação.</p>' : '')
+    + '<label for="post-frase">Uma frase em inglês (entra em todas as redes)</label>'
+    + '<textarea id="post-frase" rows="2">' + esc(e.phrase || "") + '</textarea>'
+    + '<div class="acoes"><button type="button" class="acao" data-acao="post-gerar">Escrever os textos</button></div>'
+    + redesDe(e.brand || m.marca).map(r =>
+        '<label for="post-texto-' + r + '">' + esc(REDES[r].nome) + '</label>'
+        + '<textarea id="post-texto-' + r + '" rows="' + (r === "google" ? 4 : 7) + '">' + esc(textoDaRede(e, r)) + '</textarea>').join("")
+    + (redesDe(e.brand || m.marca).some(r => /\[falta:/.test(textoDaRede(e, r))) ? '<p class="sub">O que está entre parêntesis retos falta no projeto: confirme e escreva antes de pedir aprovação.</p>' : '')
     + '<div class="acoes">'
     + '<button type="button" class="acao" data-acao="post-guardar"' + (m.aGravar ? ' disabled' : '') + '>Guardar rascunho</button>'
     + '<button type="button" class="acao acao-forte" data-acao="post-guardar-e-pedir"' + (m.aGravar ? ' disabled' : '') + '>Pedir aprovação</button>'
@@ -102,24 +179,30 @@ function sugestao(s, n, m){
 
 export function render(m){
   m = m || {};
-  let h = '<h2 class="hoje-grupo">Posts</h2>';
+  let h = '<h1>Publicações</h1>';
   if(m.mensagem)
     h += '<div class="' + (m.mensagem.ok ? "cartao" : "erro") + '">' + esc(m.mensagem.texto) + '</div>';
-  if(m.aLer) return h + '<p class="sub">a ler os posts…</p>';
+  if((m.aLer || m.aLigar) && !m.posts) return h + '<p class="sub">a ler o calendário…</p>';
   if(!m.posts)
-    return h + '<div class="acoes"><button type="button" class="acao acao-forte" data-acao="ler-posts">Ver os posts</button></div>';
+    return h + (m.semSessao
+      ? '<p class="sub">Inicie sessão com a conta do atelier para ver o calendário.</p>'
+        + '<div class="acoes"><button type="button" class="acao acao-forte" data-acao="login">Iniciar sessão</button></div>'
+      : '<div class="acoes"><button type="button" class="acao acao-forte" data-acao="ler-posts">Ver o calendário</button></div>');
   if(m.editando) return h + editor(m);
 
   const s = porSeccao(m.posts, m.eu);
   h += '<div class="acoes"><button type="button" class="acao acao-forte" data-acao="post-novo">Post novo</button>'
-    + '<button type="button" class="acao" data-acao="ler-posts">Atualizar</button></div>';
+    + '<button type="button" class="acao" data-acao="ler-posts"' + (m.aLer ? ' disabled' : '') + '>' + (m.aLer ? 'A ler…' : 'Atualizar') + '</button></div>';
+  h += calendario(m);
+  const aberto = m.posts.filter(p => p.id === m.aberto)[0];
+  if(aberto) h += '<ul class="posts cal-detalhe">' + cartao(aberto, m) + '</ul>';
   h += seccao("Para aprovar por si", s.aprovar, m, "Nada à espera da sua aprovação.");
   h += seccao("Aprovados — por publicar", s.publicar, m, "Nenhum aprovado por publicar.");
   h += seccao("Em preparação", s.meus, m, "Nenhum post em preparação.");
   const sug = m.sugestoes || [];
   h += '<h2 class="hoje-grupo">Sugestões</h2>'
     + (sug.length ? '<ul class="posts">' + sug.map((x, n) => sugestao(x, n, m)).join("") + '</ul>'
-       : '<p class="sub">Sem sugestões: nenhum projeto com imagens no Data Hub e sem post recente.</p>');
+       : '<p class="sub">Sem sugestões: nenhum projeto com imagens e sem post recente.</p>');
   if(s.feitos.length) h += seccao("Publicados", s.feitos, m, "");
   return h;
 }

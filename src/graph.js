@@ -74,6 +74,7 @@ export function criarGraph({token}){
     get:(caminho, cabecalhos) => pedir("GET", caminho, null, cabecalhos),
     post:(caminho, corpo) => pedir("POST", caminho, corpo),
     patch:(caminho, corpo, cabecalhos) => pedir("PATCH", caminho, corpo, cabecalhos),
+    apagar:(caminho, cabecalhos) => pedir("DELETE", caminho, null, cabecalhos),
     lerBinario, escreverBinario
   };
 }

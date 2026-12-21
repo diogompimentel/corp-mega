@@ -9,7 +9,7 @@
        telemóvel seria pôr lá o que se disse que não ia para lá. Os dados
        operacionais vivem em IndexedDB, que a app controla e limpa.
    ======================================================================= */
-const CACHE = "mega-pwa-v1-41807b0b86";
+const CACHE = "mega-pwa-v1-5d54825197";
 
 /* A lista sai do bundle, escrita pelo «mobile/build.py» na construção.
    Escrita à mão derivava: uma vista entrava na app e nunca entrava aqui,
@@ -30,7 +30,6 @@ const SHELL = [
   "./src/datahub.js",
   "./src/formato.js",
   "./src/graph.js",
-  "./src/organizacao.js",
   "./src/permissoes.js",
   "./src/posts.js",
   "./src/router.js",
@@ -47,7 +46,6 @@ const SHELL = [
   "./src/views/posts.js",
   "./src/views/projeto.js",
   "./src/views/projetos.js",
-  "./src/views/publicacoes.js",
   "./src/views/qualidade.js",
   "./src/views/tarefas.js",
   "./styles.css",

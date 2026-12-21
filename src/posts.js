@@ -49,10 +49,12 @@ export function aplicar(post, acao, eu, agora, comentario){
                  + (acao === "aprovar" && igual(post.proposedBy, eu) ? " proposto por si" : "")};
   const novo = Object.assign({}, post, {updatedAt:agora});
   if(acao === "pedir-aprovacao"){
-    if(!String(post.caption || "").trim()) return {erro:"falta o texto"};
+    const redes = redesDe(post.brand);
+    const semTexto = redes.filter(r => !textoDaRede(post, r).trim());
+    if(semTexto.length) return {erro:"falta o texto" + (redes.length > 1 ? " de " + semTexto.map(r => REDES[r].nome).join(", ") : "")};
     if(!post.imageId) return {erro:"falta a imagem"};
     if(!post.plannedAt) return {erro:"falta a data"};
-    if(/\[falta:/.test(post.caption)) return {erro:"o texto ainda tem factos por confirmar, entre parêntesis retos"};
+    if(redes.some(r => /\[falta:/.test(textoDaRede(post, r)))) return {erro:"o texto ainda tem factos por confirmar, entre parêntesis retos"};
     novo.status = "para-aprovar"; novo.proposedBy = eu; novo.comment = null;
   }
   if(acao === "aprovar"){ novo.status = "aprovado"; novo.approvedBy = eu; novo.approvedAt = agora; }
@@ -62,8 +64,54 @@ export function aplicar(post, acao, eu, agora, comentario){
     novo.approvedBy = null; novo.approvedAt = null;
   }
   if(acao === "retirar"){ novo.status = "rascunho"; novo.approvedBy = null; novo.approvedAt = null; }
+  /* o que já saiu numa rede saiu: retirar para emendar não o desfaz */
   if(acao === "publicar"){ novo.status = "publicado"; novo.publishedAt = agora; novo.publishedBy = eu; }
   return novo;
+}
+
+/* Mudar a data não mexe no que foi aprovado (texto e imagem), e por isso
+   não obriga a pedir aprovação outra vez. Um publicado já aconteceu. */
+export function podeRemarcar(post){ return !!post && post.status !== "publicado"; }
+export function remarcar(post, data, agora){
+  if(!podeRemarcar(post)) return {erro:"um post publicado não muda de data"};
+  const d = String(data || "").slice(0, 10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) return {erro:"falta a data"};
+  return Object.assign({}, post, {plannedAt:d, updatedAt:agora});
+}
+/* Só se apaga o que ainda não foi a ninguém: um pedido à espera retira-se
+   primeiro, e um publicado é o registo do que aconteceu. */
+export function podeApagar(post){
+  return !!post && (post.status === "rascunho" || post.status === "devolvido");
+}
+
+/* ---------- o calendário ---------------------------------------------------
+   Um mês em semanas de segunda a domingo, com os posts em cada dia. Os dias
+   dos meses vizinhos que completam as semanas vêm marcados. */
+export function mesDe(iso){ return String(iso || "").slice(0, 7); }
+export function somarMeses(mes, n){
+  const p = String(mes).split("-").map(Number);
+  const d = new Date(Date.UTC(p[0], p[1] - 1 + n, 1, 12));
+  return d.toISOString().slice(0, 7);
+}
+export function calendarioDoMes(posts, mes){
+  const porDia = {};
+  (posts || []).forEach(p => {
+    const d = String(p.plannedAt || "").slice(0, 10);
+    if(d) (porDia[d] = porDia[d] || []).push(p);
+  });
+  const primeiro = mes + "-01";
+  const recuo = (new Date(primeiro + "T12:00:00Z").getUTCDay() + 6) % 7;
+  let dia = somarDias(primeiro, -recuo);
+  const semanas = [];
+  do{
+    const s = [];
+    for(let i = 0; i < 7; i++){
+      s.push({iso:dia, dentro:mesDe(dia) === mes, posts:porDia[dia] || []});
+      dia = somarDias(dia, 1);
+    }
+    semanas.push(s);
+  }while(mesDe(dia) === mes);
+  return semanas;
 }
 
 /* ---------- SharePoint <-> modelo -------------------------------------- */
@@ -92,31 +140,59 @@ export function doItem(item){
 function nomeLimpo(n){
   return String(n || "").replace(/^\s*\d+[.\-_ ]*/, "").replace(/\s*_+\s*/g, " · ").trim();
 }
-export function textoSugerido(projeto, marca){
+/* ---------- as redes ------------------------------------------------------
+   Um post é uma imagem, uma data e um texto por rede. Que redes tem cada
+   marca e como se escreve em cada uma decide-o «window.PUB», o mesmo do
+   Atelier. O «caption» é o do Instagram; os outros vão em «texts». */
+export const REDES = {
+  instagram:{nome:"Instagram", abrir:"https://www.instagram.com/"},
+  facebook:{nome:"Facebook", abrir:"https://www.facebook.com/"},
+  linkedin:{nome:"LinkedIn", abrir:"https://www.linkedin.com/"},
+  google:{nome:"Google", abrir:"https://business.google.com/"}
+};
+const REDES_DA_MARCA = {corp:["instagram", "facebook", "linkedin", "google"], opere:["instagram"]};
+export function redesDe(marca){ return REDES_DA_MARCA[marca === "opere" ? "opere" : "corp"]; }
+export function textoDaRede(post, rede){
+  return rede === "instagram" ? String(post.caption || "") : String((post.texts || {})[rede] || "");
+}
+export function comTextos(post, textos){
+  const novo = Object.assign({}, post, {texts:Object.assign({}, post.texts)});
+  Object.keys(textos || {}).forEach(r => {
+    if(r === "instagram") novo.caption = textos[r]; else novo.texts[r] = textos[r];
+  });
+  return novo;
+}
+/* Só o concelho, nunca a rua: a morada de uma casa de um cliente não se põe
+   num post. A projeção escreve «rua, freguesia, concelho»; com uma parte só
+   não se sabe qual é, e pergunta-se. A fase do processo também não sai: é
+   assunto do cliente e da câmara. */
+export function textosSugeridos(PUB, {projeto, assunto, marca, tipo, frase}){
   const p = projeto || {};
   const falta = o => "[falta: " + o + "]";
-  const nome = nomeLimpo(p.name || p.folderRef) || falta("nome do projeto");
-  /* Só o concelho, nunca a rua: a morada de uma casa de um cliente não se
-     põe num post. A projeção escreve «rua, freguesia, concelho»; com uma
-     parte só não se sabe qual é, e pergunta-se. */
   const partes = String(p.location || "").split(",").map(x => x.trim()).filter(Boolean);
-  const local = partes.length >= 2 ? partes[partes.length - 1] : falta("concelho");
-  const fase = p.phaseLabel || null;
-  const linhas = [nome, local + (fase ? " · " + fase : "")];
-  linhas.push("");
-  linhas.push(marca === "opere"
-    ? "Visualização arquitetónica · OPERE"
-    : "Projeto CO.RP Arquitetos");
-  return linhas.join("\n");
+  const meta = {projeto:nomeLimpo(p.name || p.folderRef || assunto) || falta("nome do projeto"), tipo:tipo || ""};
+  if(projeto && marca !== "opere")
+    meta.local = partes.length >= 2 ? partes[partes.length - 1] : falta("concelho");
+  return PUB.gerarVersoes(frase || "", marca === "opere" ? "opere" : "corp", meta);
+}
+/* Marca uma rede como publicada. O post só passa a publicado quando saiu em
+   todas: até lá continua em «por publicar», a dizer o que falta. */
+export function publicarNaRede(post, rede, eu, agora){
+  const redes = redesDe(post && post.brand);
+  if(!post || post.status !== "aprovado") return {erro:"só se publica o que está aprovado"};
+  if(redes.indexOf(rede) < 0) return {erro:"esta marca não publica no " + rede};
+  const saiu = Object.assign({}, post.published, {[rede]:{at:agora, by:eu}});
+  const novo = Object.assign({}, post, {published:saiu, updatedAt:agora});
+  return redes.every(r => saiu[r]) ? aplicar(novo, "publicar", eu, agora) : novo;
 }
 
 /* ---------- o que propor a seguir ------------------------------------------
    Um projeto que já tem post nos últimos noventa dias, ou um em curso de
    aprovação, não se propõe outra vez. Os que têm imagens à mão vêm
-   primeiro — sem imagem não há post. A data é a seguinte à última
-   agendada, à cadência dada (sete dias por omissão). */
-export function sugestoes({projetos, posts, imagens, hoje, cadencia, quantas}){
-  cadencia = cadencia || 7; quantas = quantas || 3;
+   primeiro — sem imagem não há post. As datas são os próximos dias de
+   publicação da marca que ainda não têm post. */
+export function sugestoes({projetos, posts, imagens, hoje, marca, quantas}){
+  quantas = quantas || 3;
   const recentes = new Set();
   const limite = somarDias(hoje, -90);
   (posts || []).forEach(p => {
@@ -124,9 +200,7 @@ export function sugestoes({projetos, posts, imagens, hoje, cadencia, quantas}){
     if(p.status !== "publicado" || String(p.publishedAt || p.plannedAt || "") >= limite)
       recentes.add(p.projectRef);
   });
-  const ultimas = (posts || []).map(p => String(p.plannedAt || "").slice(0, 10)).filter(Boolean).sort();
-  let data = ultimas.length && ultimas[ultimas.length - 1] >= hoje
-    ? somarDias(ultimas[ultimas.length - 1], cadencia) : somarDias(hoje, 2);
+  const datas = diasLivres(marca, posts, hoje, quantas);
   /* as imagens podem vir já listadas, ou só contadas (a pasta diz quantas
      tem, e lê-se o conteúdo depois, só das que se propõem) */
   const imagensDe = ref => {
@@ -139,13 +213,29 @@ export function sugestoes({projetos, posts, imagens, hoje, cadencia, quantas}){
     .map(p => ({p, n:imagensDe(p.folderRef)}))
     .filter(x => x.n > 0)
     .sort((a, b) => b.n - a.n || String(b.p.folderRef).localeCompare(String(a.p.folderRef)));
-  return candidatos.slice(0, quantas).map(x => {
+  return candidatos.slice(0, quantas).map((x, n) => {
     const v = (imagens || {})[x.p.folderRef];
-    const s = {projeto:x.p, plannedAt:data, imagens:Array.isArray(v) ? v : [],
+    return {projeto:x.p, plannedAt:datas[n], imagens:Array.isArray(v) ? v : [],
                porque:x.n + (x.n === 1 ? " imagem" : " imagens") + " na pasta, sem post nos últimos 90 dias"};
-    data = somarDias(data, cadencia);
-    return s;
   });
+}
+/* Quando cada marca publica: CO.RP à quinta e OPERE ao domingo, às 18h.
+   Dito pelo Diogo a 2026-12-21; é o que está no calendário do atelier
+   («Post - CORP», «Post - OPERE»). 0 é domingo. */
+export const HORARIO = {corp:{dia:4, nome:"quintas", hora:"18h"},
+                        opere:{dia:0, nome:"domingos", hora:"18h"}};
+export function horarioDe(marca){ return HORARIO[marca === "opere" ? "opere" : "corp"]; }
+export function eDiaDePost(marca, iso){
+  return new Date(String(iso).slice(0, 10) + "T12:00:00Z").getUTCDay() === horarioDe(marca).dia;
+}
+/* Os próximos dias de publicação sem post, a contar de amanhã: um post
+   para hoje já não tem tempo de ser preparado e aprovado. */
+export function diasLivres(marca, posts, hoje, quantos){
+  const ocupados = new Set((posts || []).map(p => String(p.plannedAt || "").slice(0, 10)));
+  const fora = [];
+  for(let d = somarDias(hoje, 1); fora.length < (quantos || 1); d = somarDias(d, 1))
+    if(eDiaDePost(marca, d) && !ocupados.has(d)) fora.push(d);
+  return fora;
 }
 export function somarDias(iso, n){
   const d = new Date(String(iso).slice(0, 10) + "T12:00:00Z");

@@ -11,14 +11,6 @@ window.CORP_CONFIG = {
   redirectUri: "https://exemplo.pages.dev/",
   siteHostname: "exemplo.sharepoint.com",
   sitePath: "/sites/MegaApp",
-  /* Onde está o Organização.xlsx. Não é uma List: é um ficheiro no OneDrive
-     do «geral@», e a app alcança-o com «Files.ReadWrite.All» delegado. O
-     caminho é a partir da raiz dessa drive («Documents», no endereço web).
-     Sem esta secção valem estes valores. */
-  organizacao: {
-    utilizador: "geral@corparquitetos.com",
-    caminho: "Documentos/co.rp/00. Atelier/02. Organização/09. Coordenação/Organização.xlsx"
-  },
   /* Os nomes das Lists do Data Hub. Os ids são descobertos na primeira
      ligação e ficam em cache. */
   listas: ["Projects", "Clients", "Consultations", "Tasks", "NotesDecisions",
