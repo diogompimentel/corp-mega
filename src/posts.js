@@ -194,39 +194,6 @@ export function publicarNaRede(post, rede, eu, agora){
   return redes.every(r => saiu[r]) ? aplicar(novo, "publicar", eu, agora) : novo;
 }
 
-/* ---------- o que propor a seguir ------------------------------------------
-   Um projeto que já tem post nos últimos noventa dias, ou um em curso de
-   aprovação, não se propõe outra vez. Os que têm imagens à mão vêm
-   primeiro — sem imagem não há post. As datas são os próximos dias de
-   publicação da marca que ainda não têm post. */
-export function sugestoes({projetos, posts, imagens, hoje, marca, quantas}){
-  quantas = quantas || 3;
-  const recentes = new Set();
-  const limite = somarDias(hoje, -90);
-  (posts || []).forEach(p => {
-    if(!p.projectRef) return;
-    if(p.status !== "publicado" || String(p.publishedAt || p.plannedAt || "") >= limite)
-      recentes.add(p.projectRef);
-  });
-  const datas = diasLivres(marca, posts, hoje, quantas);
-  /* as imagens podem vir já listadas, ou só contadas (a pasta diz quantas
-     tem, e lê-se o conteúdo depois, só das que se propõem) */
-  const imagensDe = ref => {
-    const v = (imagens || {})[ref];
-    return Array.isArray(v) ? v.length : (typeof v === "number" ? v : 0);
-  };
-  const candidatos = (projetos || [])
-    .filter(p => p && p.folderRef && !recentes.has(p.folderRef)
-                 && p.operationalState !== "Suspenso")
-    .map(p => ({p, n:imagensDe(p.folderRef)}))
-    .filter(x => x.n > 0)
-    .sort((a, b) => b.n - a.n || String(b.p.folderRef).localeCompare(String(a.p.folderRef)));
-  return candidatos.slice(0, quantas).map((x, n) => {
-    const v = (imagens || {})[x.p.folderRef];
-    return {projeto:x.p, plannedAt:datas[n], imagens:Array.isArray(v) ? v : [],
-               porque:x.n + (x.n === 1 ? " imagem" : " imagens") + " na pasta, sem post nos últimos 90 dias"};
-  });
-}
 /* Quando cada marca publica: CO.RP à quinta e OPERE ao domingo, às 18h.
    Dito pelo Diogo a 2026-12-21; é o que está no calendário do atelier
    («Post - CORP», «Post - OPERE»). 0 é domingo. */

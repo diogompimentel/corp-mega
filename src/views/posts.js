@@ -41,14 +41,6 @@ const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 function mini(url){
   return url ? '<img class="cal-mini" src="' + esc(url) + '" alt="" draggable="false">' : '';
 }
-function fantasma(x, m){
-  const nome = nomeLimpo(x.s.projeto.name || x.s.projeto.folderRef), capa = x.s.imagens[0];
-  return '<button type="button" class="cal-post cal-sugestao" data-acao="post-da-sugestao" data-item="' + x.n + '"'
-    + ' data-arrasta="sugestao" data-nome="' + esc(nome) + '" title="' + esc("Sugestão: " + nome) + '"'
-    + ' aria-label="' + esc("Sugestão: " + nome + ". Preparar este post") + '">'
-    + mini(capa && ((m.miniaturas || {})[capa.id] || capa.thumb)) + '<span>Sugestão: ' + esc(nome) + '</span></button>';
-}
-
 function calendario(m){
   const mes = m.mes || mesDe(m.hoje || new Date().toISOString());
   let h = '<div class="cal-barra">'
@@ -61,9 +53,6 @@ function calendario(m){
     + '. Arraste um post para mudar a data; carregue num dia vazio para criar.</p>'
     + '<table class="cal"><thead><tr>'
     + DIAS.map(d => '<th scope="col">' + d + '</th>').join("") + '</tr></thead><tbody>';
-  /* a sugestão aparece já no dia livre para onde foi pensada */
-  const sugeridas = {};
-  (m.sugestoes || []).forEach((s, n) => { if(s.plannedAt) sugeridas[s.plannedAt] = {s, n}; });
   calendarioDoMes(m.posts, mes).forEach(s => {
     h += '<tr>' + s.map(d =>
       '<td class="' + (d.dentro ? "" : "cal-fora") + (d.iso === m.hoje ? " cal-hoje" : "")
@@ -83,7 +72,6 @@ function calendario(m){
             + mini((m.miniaturas || {})[p.imageId])
             + '<span>' + esc(nomeDoPost(p)) + '</span></button>';
         }).join("")
-      + (sugeridas[d.iso] && !d.posts.length ? fantasma(sugeridas[d.iso], m) : '')
       + '</td>').join("") + '</tr>';
   });
   return h + '</tbody></table>';
@@ -186,17 +174,6 @@ function editor(m){
     + '</div></div>';
 }
 
-function sugestao(s, n, m){
-  const capa = s.imagens[0];
-  return '<li class="post">'
-    + imagem(capa && ((m.miniaturas || {})[capa.id] || capa.thumb), capa && capa.name)
-    + '<div class="post-corpo">'
-    + '<b>' + esc(nomeLimpo(s.projeto.name || s.projeto.folderRef)) + '</b>'
-    + '<p class="sub">' + esc(dataPt(s.plannedAt)) + ' · ' + esc(s.porque) + '</p>'
-    + '<div class="acoes"><button type="button" class="acao acao-forte" data-acao="post-da-sugestao" data-item="' + n + '">Preparar este post</button></div>'
-    + '</div></li>';
-}
-
 export function render(m){
   m = m || {};
   let h = '<h1>Publicações</h1>';
@@ -223,10 +200,6 @@ export function render(m){
   h += seccao("Para aprovar por si", s.aprovar, m, "Nada à espera da sua aprovação.");
   h += seccao("Aprovados — por publicar", s.publicar, m, "Nenhum aprovado por publicar.");
   h += seccao("Em preparação", s.meus, m, "Nenhum post em preparação.");
-  const sug = m.sugestoes || [];
-  h += '<h2 class="hoje-grupo">Sugestões</h2>'
-    + (sug.length ? '<ul class="posts">' + sug.map((x, n) => sugestao(x, n, m)).join("") + '</ul>'
-       : '<p class="sub">Sem sugestões: nenhum projeto com imagens e sem post recente.</p>');
   if(s.feitos.length) h += seccao("Publicados", s.feitos, m, "");
   return h;
 }

@@ -46,7 +46,7 @@ export function render(modelo){
     {rota:"colaboracoes", nome:"Colaborações e prémios",
      nota:"trabalho para outros ateliers, concursos ganhos"},
     {rota:"publicacoes", nome:"Publicações",
-     nota:"calendário, aprovação e sugestões"},
+     nota:"calendário e aprovação"},
     {rota:"consultas", nome:"Consultas",
      nota:"em aberto, adjudicadas, e as que acabaram sem trabalho"},
     {rota:"qualidade", nome:"Por resolver",

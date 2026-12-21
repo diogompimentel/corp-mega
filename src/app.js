@@ -41,7 +41,7 @@ const estado = {
      lida ao entrar no ecrã e nunca guardada em cache. As imagens vivem na biblioteca do site do Data Hub, em
      «Publicacoes/Imagens/<pasta do projeto>». */
   posts:null, postsALer:false, postsAGravar:false, postsMensagem:null, postEditando:null,
-  imagensPorProjeto:{}, miniaturas:{}, grandes:{}, sugestoesPosts:[], postAberto:null, mesPosts:null,
+  imagensPorProjeto:{}, miniaturas:{}, grandes:{}, postAberto:null, mesPosts:null,
   /* até se saber se há sessão, não se pede a ninguém que a inicie */
   aLigar:true,
   /* Por omissão não se vê o financeiro: o silêncio fecha a porta, não a
@@ -189,7 +189,7 @@ function pintar(){
                   aLer:estado.postsALer, aGravar:estado.postsAGravar,
                   mensagem:estado.postsMensagem, editando:estado.postEditando,
                   projetos:estado.projetos, miniaturas:estado.miniaturas, grandes:estado.grandes,
-                  sugestoes:estado.sugestoesPosts, aberto:estado.postAberto, marca:estado.marca,
+                  aberto:estado.postAberto, marca:estado.marca,
                   mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar});
   else if(r.nome === "pesquisa")
     html += verPesquisa({consulta:estado.consulta,
@@ -334,7 +334,6 @@ async function executar(acao, dados){
     if(acao === "post-remarcar") return remarcarPost(dados.item);
     if(acao === "post-apagar") return apagarPost(dados.item);
     if(acao === "post-editar") return abrirPost(dados.item);
-    if(acao === "post-da-sugestao") return abrirSugestao(Number(dados.item));
     if(acao === "post-fechar"){ estado.postEditando = null; return pintar(); }
     if(acao === "post-escolher-imagem"){ lerEditor(); estado.postEditando.imageId = dados.item; return pintar(); }
     if(acao === "post-guardar") return guardarPost(false);
@@ -510,7 +509,7 @@ async function trocarMarca(para){
   document.querySelectorAll("[data-marca]").forEach(b =>
     b.setAttribute("aria-pressed", b.getAttribute("data-marca") === estado.marca ? "true" : "false"));
   /* os posts são por marca: os da outra não ficam no ecrã */
-  estado.posts = null; estado.sugestoesPosts = []; estado.postAberto = null;
+  estado.posts = null; estado.postAberto = null;
   estado.postEditando = null; estado.postsMensagem = null;
   mostrarMarca(); pintar();
   await sincronizar();
@@ -557,11 +556,6 @@ async function lerPosts(guardarMensagem){
   try{
     const itens = await hub.list("Posts");
     estado.posts = itens.map(POSTS.doItem).filter(p => !p.brand || p.brand === estado.marca);
-    await contarImagens();
-    estado.sugestoesPosts = POSTS.sugestoes({projetos:estado.projetos, posts:estado.posts,
-      imagens:estado.imagensPorProjeto, hoje:hojeLocal(), marca:estado.marca});
-    await Promise.all(estado.sugestoesPosts.map(s => imagensDoProjeto(s.projeto.folderRef)
-      .then(l => { s.imagens = l; })));
     await Promise.all(estado.posts.filter(p => p.imageId && p.status !== "publicado")
       .map(p => miniatura(p.imageId)));
   }catch(e){
@@ -569,16 +563,6 @@ async function lerPosts(guardarMensagem){
   }
   estado.postsALer = false;
   pintar();
-}
-/* Quantas imagens tem cada projeto: uma leitura só, das pastas. */
-async function contarImagens(){
-  try{
-    const r = await graphAtual.get(caminhoDrive(PASTA_IMAGENS) + ":/children?$select=name,folder&$top=999");
-    (r.value || []).forEach(x => {
-      if(x.folder && !Array.isArray(estado.imagensPorProjeto[x.name]))
-        estado.imagensPorProjeto[x.name] = x.folder.childCount || 0;
-    });
-  }catch(e){ if(e.status !== 404) throw e; }
 }
 async function imagensDoProjeto(ref){
   if(!ref) return [];
@@ -626,16 +610,6 @@ async function abrirPost(id, dia){
        projectRef:"", imageId:null};
   estado.postEditando.imagensDoProjeto = await imagensDoProjeto(pastaDoPost(estado.postEditando));
   estado.postsMensagem = null;
-  pintar(); aoTopo();
-}
-async function abrirSugestao(n, dia){
-  const s = estado.sugestoesPosts[n];
-  if(!s) return;
-  const imgs = await imagensDoProjeto(s.projeto.folderRef);
-  estado.postEditando = escreverTextos({novo:true, id:uuid(), brand:estado.marca, status:"rascunho",
-    projectRef:s.projeto.folderRef, projectName:s.projeto.name || s.projeto.folderRef,
-    plannedAt:dia || s.plannedAt,
-    imageId:(imgs[0] || {}).id || null, imagensDoProjeto:imgs});
   pintar(); aoTopo();
 }
 /* O que está escrito no formulário passa para o estado antes de qualquer
@@ -836,8 +810,7 @@ ligarArrasto({
   raiz:palco,
   pode:() => !estado.postsAGravar && !estado.postEditando,
   virarMes:n => { estado.mesPosts = POSTS.somarMeses(estado.mesPosts || POSTS.mesDe(hojeLocal()), n); pintar(); },
-  largar:(tipo, id, dia) => tipo === "sugestao"
-    ? (dia < hojeLocal() ? null : abrirSugestao(Number(id), dia)) : porNoDia(id, dia)
+  largar:(tipo, id, dia) => porNoDia(id, dia)
 });
 document.addEventListener("keydown", ev => {
   if(ev.key !== "Escape" || !estado.postAberto || document.querySelector("[data-ok]")) return;

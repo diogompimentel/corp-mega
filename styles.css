@@ -455,8 +455,6 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .cal-post{position:relative; z-index:1;}
 .cal-post[data-arrasta]{-webkit-touch-callout:none; -webkit-user-select:none; user-select:none;}
 .cal-mini{display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:2px; margin-bottom:3px; pointer-events:none;}
-.cal-sugestao{border-style:dashed; border-left-width:1px; background:none; color:var(--muted);}
-.cal-sugestao .cal-mini{opacity:.45;}
 .cal td.cal-alvo{background:var(--soft); box-shadow:inset 0 0 0 2px var(--tinta);}
 .cal td.cal-passado.cal-alvo{box-shadow:inset 0 0 0 2px var(--erro);}
 .cal-na-mao{position:fixed; left:0; top:0; z-index:90; max-width:220px; padding:8px 12px; pointer-events:none;
@@ -473,7 +471,6 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 @media (hover:hover) and (pointer:fine){
   .cal-post[data-arrasta]{cursor:grab;}
   .cal-post:hover{border-color:var(--tinta);}
-  .cal-sugestao:hover{color:var(--tinta);} .cal-sugestao:hover .cal-mini{opacity:.9;}
   .cal td:not(.cal-passado):hover .cal-dia::before{content:"+ post"; float:right; font-weight:400; color:var(--muted);}
   .cal-aviso{bottom:28px;}
 }
