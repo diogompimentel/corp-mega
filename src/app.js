@@ -26,6 +26,7 @@ import {render as verPerfil} from "./views/perfil.js";
 import {render as verPesquisa} from "./views/pesquisa.js";
 import {render as verPosts} from "./views/posts.js";
 import * as POSTS from "./posts.js";
+import {ligarArrasto} from "./arrastar.js";
 
 const ROTAS = ["hoje", "projetos", "projeto", "tarefas", "clientes", "financeiro",
                "colaboracoes", "publicacoes", "consultas", "qualidade",
@@ -328,6 +329,8 @@ async function executar(acao, dados){
       if(estado.postAberto) await miniatura((porIdDoPost(estado.postAberto) || {}).imageId);
       return pintar();
     }
+    if(acao === "cal-hoje"){ estado.mesPosts = null; return pintar(); }
+    if(acao === "post-anular") return anularData();
     if(acao === "post-remarcar") return remarcarPost(dados.item);
     if(acao === "post-apagar") return apagarPost(dados.item);
     if(acao === "post-editar") return abrirPost(dados.item);
@@ -620,13 +623,13 @@ async function abrirPost(id, dia){
   estado.postsMensagem = null;
   pintar(); aoTopo();
 }
-async function abrirSugestao(n){
+async function abrirSugestao(n, dia){
   const s = estado.sugestoesPosts[n];
   if(!s) return;
   const imgs = await imagensDoProjeto(s.projeto.folderRef);
   estado.postEditando = escreverTextos({novo:true, id:uuid(), brand:estado.marca, status:"rascunho",
     projectRef:s.projeto.folderRef, projectName:s.projeto.name || s.projeto.folderRef,
-    plannedAt:s.plannedAt,
+    plannedAt:dia || s.plannedAt,
     imageId:(imgs[0] || {}).id || null, imagensDoProjeto:imgs});
   pintar(); aoTopo();
 }
@@ -779,6 +782,62 @@ function remarcarPost(id){
                    "Data mudada.");
     });
 }
+/* Um post largado noutro dia. Muda logo no ecrã e grava a seguir; se a
+   gravação for recusada, volta ao sítio e diz porquê. */
+let relogioDoAviso = null;
+function avisoQuePassa(){
+  const este = estado.postsMensagem;
+  clearTimeout(relogioDoAviso);
+  relogioDoAviso = setTimeout(() => {
+    if(estado.postsMensagem !== este || estado.postEditando) return;
+    estado.postsMensagem = null;
+    const el = palco().querySelector(".cal-aviso");
+    if(el) el.remove();
+  }, 7000);
+}
+async function porNoDia(id, dia, aAnular){
+  const p = porIdDoPost(id);
+  if(!p || estado.postsAGravar) return;
+  const antes = String(p.plannedAt || "").slice(0, 10);
+  const r = aAnular ? POSTS.remarcar(p, dia, agoraIso()) : POSTS.largarNoDia(p, dia, hojeLocal(), agoraIso());
+  if(r.igual) return;
+  if(r.erro){ estado.postsMensagem = {ok:false, fixa:true, texto:"Não mudei: " + r.erro + "."}; avisoQuePassa(); return pintar(); }
+  const trocar = novo => { estado.posts = (estado.posts || []).map(x => x.id === id ? novo : x); };
+  const marca = estado.marca;
+  trocar(r); estado.postsAGravar = true; estado.postsMensagem = {ok:true, fixa:true, texto:"A gravar…"}; pintar();
+  let mudou = false;
+  try{
+    await hub.atualizar("Posts", p.__itemId, POSTS.paraCampos(semMarcasDoItem(r)), p.__etag);
+    mudou = true;
+  }catch(x){
+    if(estado.marca === marca){ trocar(p); estado.postsMensagem = {ok:false, fixa:true, texto:porqueNaoGravou(x)}; }
+  }
+  estado.postsAGravar = false;
+  if(estado.marca !== marca) return pintar();
+  if(!mudou) return pintar();
+  const pt = d => d.split("-").reverse().slice(0, 2).join("-");
+  estado.postsMensagem = {ok:true, fixa:true, texto:(p.projectName || p.projectRef || "Post") + ": " + (antes ? pt(antes) + " para " : "") + pt(dia) + ".",
+                          anular:aAnular || !antes ? null : {id, dia:antes}};
+  avisoQuePassa();
+  return lerPosts(true);
+}
+function anularData(){
+  const a = estado.postsMensagem && estado.postsMensagem.anular;
+  if(!a) return;
+  estado.mesPosts = POSTS.mesDe(a.dia);
+  return porNoDia(a.id, a.dia, true);
+}
+ligarArrasto({
+  raiz:palco,
+  pode:() => !estado.postsAGravar && !estado.postEditando,
+  virarMes:n => { estado.mesPosts = POSTS.somarMeses(estado.mesPosts || POSTS.mesDe(hojeLocal()), n); pintar(); },
+  largar:(tipo, id, dia) => tipo === "sugestao"
+    ? (dia < hojeLocal() ? null : abrirSugestao(Number(id), dia)) : porNoDia(id, dia)
+});
+document.addEventListener("keydown", ev => {
+  if(ev.key !== "Escape" || !estado.postAberto || document.querySelector("[data-ok]")) return;
+  estado.postAberto = null; pintar();
+});
 async function apagarPost(id){
   const p = porIdDoPost(id);
   if(!p || !POSTS.podeApagar(p)) return;

@@ -38,20 +38,37 @@ function mesPt(mes){
 }
 const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
+function mini(url){
+  return url ? '<img class="cal-mini" src="' + esc(url) + '" alt="" draggable="false">' : '';
+}
+function fantasma(x, m){
+  const nome = nomeLimpo(x.s.projeto.name || x.s.projeto.folderRef), capa = x.s.imagens[0];
+  return '<button type="button" class="cal-post cal-sugestao" data-acao="post-da-sugestao" data-item="' + x.n + '"'
+    + ' data-arrasta="sugestao" data-nome="' + esc(nome) + '" title="' + esc("Sugestão: " + nome) + '"'
+    + ' aria-label="' + esc("Sugestão: " + nome + ". Preparar este post") + '">'
+    + mini(capa && ((m.miniaturas || {})[capa.id] || capa.thumb)) + '<span>Sugestão: ' + esc(nome) + '</span></button>';
+}
+
 function calendario(m){
   const mes = m.mes || mesDe(m.hoje || new Date().toISOString());
   let h = '<div class="cal-barra">'
     + '<button type="button" class="acao" data-acao="cal-mes" data-item="-1" aria-label="Mês anterior">‹</button>'
     + '<h2>' + esc(mesPt(mes)) + '</h2>'
+    + (m.hoje && mes !== mesDe(m.hoje) ? '<button type="button" class="acao cal-ir-hoje" data-acao="cal-hoje">Hoje</button>' : '')
     + '<button type="button" class="acao" data-acao="cal-mes" data-item="1" aria-label="Mês seguinte">›</button>'
     + '</div>'
-    + '<p class="sub cal-nota">Às ' + esc(horarioDe(m.marca).nome) + ', ' + esc(horarioDe(m.marca).hora) + '</p>'
+    + '<p class="sub cal-nota">Às ' + esc(horarioDe(m.marca).nome) + ', ' + esc(horarioDe(m.marca).hora)
+    + '. Arraste um post para mudar a data; carregue num dia vazio para criar.</p>'
     + '<table class="cal"><thead><tr>'
     + DIAS.map(d => '<th scope="col">' + d + '</th>').join("") + '</tr></thead><tbody>';
+  /* a sugestão aparece já no dia livre para onde foi pensada */
+  const sugeridas = {};
+  (m.sugestoes || []).forEach((s, n) => { if(s.plannedAt) sugeridas[s.plannedAt] = {s, n}; });
   calendarioDoMes(m.posts, mes).forEach(s => {
     h += '<tr>' + s.map(d =>
       '<td class="' + (d.dentro ? "" : "cal-fora") + (d.iso === m.hoje ? " cal-hoje" : "")
-      + (eDiaDePost(m.marca, d.iso) ? " cal-certo" : "") + '">'
+      + (eDiaDePost(m.marca, d.iso) ? " cal-certo" : "")
+      + (m.hoje && d.iso < m.hoje ? " cal-passado" : "") + '" data-dia="' + d.iso + '">'
       + '<button type="button" class="cal-dia" data-acao="post-no-dia" data-item="' + d.iso + '"'
       + ' aria-label="Post novo a ' + esc(dataPt(d.iso)) + '">' + Number(d.iso.slice(8))
       + (eDiaDePost(m.marca, d.iso) ? '<span class="cal-hora"> ' + esc(horarioDe(m.marca).hora) + '</span>' : '') + '</button>'
@@ -61,9 +78,12 @@ function calendario(m){
           return '<button type="button" class="cal-post etiq-' + esc(p.status)
             + (p.id === m.aberto ? ' cal-aberto' : '') + '" data-acao="post-abrir" data-item="' + esc(p.id) + '"'
             + ' title="' + esc(nomeDoPost(p) + " · " + estado) + '"'
-            + ' aria-label="' + esc(nomeDoPost(p) + ", " + estado) + '">'
+            + ' aria-label="' + esc(nomeDoPost(p) + ", " + estado) + '"'
+            + (podeRemarcar(p) ? ' data-arrasta="post" data-nome="' + esc(nomeDoPost(p)) + '"' : '') + '>'
+            + mini((m.miniaturas || {})[p.imageId])
             + '<span>' + esc(nomeDoPost(p)) + '</span></button>';
         }).join("")
+      + (sugeridas[d.iso] && !d.posts.length ? fantasma(sugeridas[d.iso], m) : '')
       + '</td>').join("") + '</tr>';
   });
   return h + '</tbody></table>';
@@ -181,7 +201,10 @@ export function render(m){
   m = m || {};
   let h = '<h1>Publicações</h1>';
   if(m.mensagem)
-    h += '<div class="' + (m.mensagem.ok ? "cartao" : "erro") + '">' + esc(m.mensagem.texto) + '</div>';
+    h += '<div class="' + (m.mensagem.ok ? "cartao" : "erro") + (m.mensagem.fixa ? " cal-aviso" : "") + '" role="status">'
+      + '<span>' + esc(m.mensagem.texto) + '</span>'
+      + (m.mensagem.anular ? '<button type="button" class="acao" data-acao="post-anular"' + (m.aGravar ? ' disabled' : '') + '>Anular</button>' : '')
+      + '</div>';
   if((m.aLer || m.aLigar) && !m.posts) return h + '<p class="sub">a ler o calendário…</p>';
   if(!m.posts)
     return h + (m.semSessao
@@ -193,9 +216,10 @@ export function render(m){
   const s = porSeccao(m.posts, m.eu);
   h += '<div class="acoes"><button type="button" class="acao acao-forte" data-acao="post-novo">Post novo</button>'
     + '<button type="button" class="acao" data-acao="ler-posts"' + (m.aLer ? ' disabled' : '') + '>' + (m.aLer ? 'A ler…' : 'Atualizar') + '</button></div>';
-  h += calendario(m);
   const aberto = m.posts.filter(p => p.id === m.aberto)[0];
-  if(aberto) h += '<ul class="posts cal-detalhe">' + cartao(aberto, m) + '</ul>';
+  h += '<div class="cal-zona' + (aberto ? ' com-post' : '') + '"><div>' + calendario(m) + '</div>'
+    + (aberto ? '<div class="cal-lado"><button type="button" class="acao cal-fechar" data-acao="post-abrir" data-item="'
+        + esc(aberto.id) + '">Fechar</button><ul class="posts cal-detalhe">' + cartao(aberto, m) + '</ul></div>' : '') + '</div>';
   h += seccao("Para aprovar por si", s.aprovar, m, "Nada à espera da sua aprovação.");
   h += seccao("Aprovados — por publicar", s.publicar, m, "Nenhum aprovado por publicar.");
   h += seccao("Em preparação", s.meus, m, "Nenhum post em preparação.");

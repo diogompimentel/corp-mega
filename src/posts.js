@@ -78,6 +78,14 @@ export function remarcar(post, data, agora){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) return {erro:"falta a data"};
   return Object.assign({}, post, {plannedAt:d, updatedAt:agora});
 }
+/* Largar no calendário um post noutro dia: a mesma regra de mudar a data,
+   sem deixar pôr no passado o que ainda não saiu. «igual» quando se largou
+   onde já estava, que não é erro nem escrita. */
+export function largarNoDia(post, dia, hoje, agora){
+  if(post && String(post.plannedAt || "").slice(0, 10) === dia) return {igual:true};
+  if(podeRemarcar(post) && String(dia) < String(hoje)) return {erro:"esse dia já passou"};
+  return remarcar(post, dia, agora);
+}
 /* Só se apaga o que ainda não foi a ninguém: um pedido à espera retira-se
    primeiro, e um publicado é o registo do que aconteceu. */
 export function podeApagar(post){

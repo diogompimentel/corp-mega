@@ -447,3 +447,39 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .post-img{width:96px; height:96px; flex-basis:96px;}
   .cal td{height:88px; padding:0 4px 6px;}
 }
+
+/* ---------- o calendário mexe-se ----------------------------------------- */
+.cal td{position:relative;}
+/* o dia todo é o botão de criar, não só o número */
+.cal-dia::after{content:""; position:absolute; inset:0;}
+.cal-post{position:relative; z-index:1;}
+.cal-post[data-arrasta]{-webkit-touch-callout:none; -webkit-user-select:none; user-select:none;}
+.cal-mini{display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:2px; margin-bottom:3px; pointer-events:none;}
+.cal-sugestao{border-style:dashed; border-left-width:1px; background:none; color:var(--muted);}
+.cal-sugestao .cal-mini{opacity:.45;}
+.cal td.cal-alvo{background:var(--soft); box-shadow:inset 0 0 0 2px var(--tinta);}
+.cal td.cal-passado.cal-alvo{box-shadow:inset 0 0 0 2px var(--erro);}
+.cal-na-mao{position:fixed; left:0; top:0; z-index:90; max-width:220px; padding:8px 12px; pointer-events:none;
+  background:var(--tinta); color:var(--papel); border-radius:var(--raio); font-size:.86rem;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.a-arrastar,.a-arrastar *{cursor:grabbing !important; -webkit-user-select:none; user-select:none;}
+.cal-aviso{position:fixed; z-index:80; left:50%; transform:translateX(-50%); bottom:84px; margin:0;
+  display:flex; align-items:center; gap:14px; width:max-content; max-width:calc(100vw - 32px);
+  background:var(--papel); box-shadow:0 6px 24px rgba(0,0,0,.18);}
+.cal-aviso .acao{width:auto; min-height:36px; padding:4px 14px; margin:0;}
+.cal-barra .cal-ir-hoje{width:auto; padding:0 14px;}
+.cal-fechar{width:auto; margin:0 0 8px auto; display:block;}
+@media (max-width:899px){ .cal-post:has(.cal-mini) span{display:none;} .cal-post:has(.cal-mini){padding:2px;} .cal-mini{margin:0; aspect-ratio:1;} }
+@media (hover:hover) and (pointer:fine){
+  .cal-post[data-arrasta]{cursor:grab;}
+  .cal-post:hover{border-color:var(--tinta);}
+  .cal-sugestao:hover{color:var(--tinta);} .cal-sugestao:hover .cal-mini{opacity:.9;}
+  .cal td:not(.cal-passado):hover .cal-dia::before{content:"+ post"; float:right; font-weight:400; color:var(--muted);}
+  .cal-aviso{bottom:28px;}
+}
+@media (min-width:1100px){
+  .cal-zona.com-post{display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:22px; align-items:start;}
+  .cal-lado{position:sticky; top:78px; margin-top:18px; max-height:calc(100vh - 96px); overflow:auto;}
+  .cal-lado .post{flex-direction:column;}
+  .cal-lado .post-img{width:100%; height:auto; aspect-ratio:4/3; flex:none;}
+}
