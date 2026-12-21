@@ -826,7 +826,7 @@ function comProjetoDoMesmoNome(consultas){
   const candidatos = estado.projetos.filter(p => p.name).map(p => ({nome:p.name, p}));
   if(!candidatos.length) return consultas;
   return (consultas || []).map(c => {
-    if(!c || c.projectId || c.status || !c.workName) return c;
+    if(!c || c.projectId || c.projectRefused || c.status || !c.workName) return c;
     try{
       const r = window.NUC.resolverIdentidade(c.workName, candidatos);
       if(r && r.estado === "associado" && r.candidato)
