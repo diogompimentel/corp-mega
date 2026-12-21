@@ -163,7 +163,7 @@ function pintar(){
      princípio e não tinham ecrã: liam-se uma vez, no Hoje, e só as que
      bloqueavam. */
   else if(r.nome === "consultas")
-    html += verConsultas(Object.assign({consultas:estado.consultas,
+    html += verConsultas(Object.assign({consultas:comProjetoDoMesmoNome(estado.consultas),
                                         clientes:estado.clientes,
                                         filtro:estado.filtroConsultas}, comum));
   else if(r.nome === "qualidade")
@@ -818,6 +818,24 @@ async function carregarDoHub(){
 
 /* As duas marcas ficam guardadas; no ecrã está uma. Trocar de marca é voltar
    a filtrar, sem esperar pela rede. */
+/* Uma consulta sem estado e com um projeto do mesmo nome já virou trabalho:
+   é a leitura do Atelier, com a mesma função do Core. O que tem estado
+   escrito fica como alguém o escreveu. */
+function comProjetoDoMesmoNome(consultas){
+  if(!window.NUC || typeof window.NUC.resolverIdentidade !== "function") return consultas;
+  const candidatos = estado.projetos.filter(p => p.name).map(p => ({nome:p.name, p}));
+  if(!candidatos.length) return consultas;
+  return (consultas || []).map(c => {
+    if(!c || c.projectId || c.status || !c.workName) return c;
+    try{
+      const r = window.NUC.resolverIdentidade(c.workName, candidatos);
+      if(r && r.estado === "associado" && r.candidato)
+        return Object.assign({}, c, {projectId:r.candidato.p.id});
+    }catch(e){ /* sem certeza, fica em aberto */ }
+    return c;
+  });
+}
+
 function mostrarMarca(){
   const m = porMarca(estado.bruto, estado.marca);
   estado.projetos = comRotulos(m.projetos);
