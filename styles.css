@@ -16,6 +16,15 @@
   src:url("./fontes/SimplonMono-Regular.otf") format("opentype");
 }
 
+/* A letra do sistema no Mac e no iPhone é a San Francisco; no Windows era a
+   Segoe UI, e a mesma app parecia outra. O Inter é a mais próxima e vai no
+   bundle (SIL Open Font License, a licença está dentro do ficheiro). Só é
+   descarregado onde a do sistema da Apple não existe. */
+@font-face{
+  font-family:"Inter Casa"; font-weight:100 900; font-style:normal; font-display:swap;
+  src:url("./fontes/InterVariable.ttf") format("truetype");
+}
+
 :root{
   /* as cores da casa, tal como em atelier/tema.css */
   --tinta:#111;
@@ -35,7 +44,7 @@
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;}
 body{
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-family:-apple-system,BlinkMacSystemFont,"Inter Casa","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   font-size:16px; line-height:1.5;
   color:var(--tinta); background:var(--fundo);
   -webkit-text-size-adjust:100%;
@@ -85,6 +94,8 @@ body{
   color:var(--tinta); font-weight:700;
   box-shadow:inset 0 2px 0 var(--tinta);
 }
+/* a barra do PC não existe no telemóvel */
+.lado,.topo-pesquisa{display:none;}
 .fundo .ico{font-size:1.05rem; line-height:1;}
 
 /* ---------- palco ------------------------------------------------------- */
@@ -195,66 +206,6 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 
 :focus-visible{outline:2px solid var(--tinta); outline-offset:2px;}
 
-/* =======================================================================
-   Ecrã grande — o PC do escritório
-
-   A mesma app, sem fingir que é um telemóvel esticado. Três coisas mudam:
-   a navegação sobe para junto do cabeçalho (é onde o Atelier a tem e é
-   onde o rato já a procura), as listas passam a duas colunas porque uma
-   linha de 1200 px com três palavras é desperdício, e cada linha deixa de
-   ser um bloco empilhado para ser uma linha de facto — título à esquerda,
-   estado à direita, como uma tabela se lê.
-
-   Os alvos continuam com 44 px. Um ecrã grande não é prova de que não há
-   um dedo do outro lado — há portáteis com toque — e 44 px também não
-   incomoda quem usa rato.
-   ======================================================================= */
-@media (min-width:900px){
-  body{
-    padding-top:calc(52px + 46px);
-    padding-bottom:32px;
-  }
-
-  /* a navegação encosta ao cabeçalho, alinhada à esquerda como as abas
-     do Atelier — não esticada por todo o ecrã */
-  .fundo{
-    top:52px; bottom:auto;
-    grid-template-columns:repeat(5,minmax(0,132px));
-    justify-content:start;
-    padding:0 max(var(--esp),calc((100vw - 1040px)/2));
-    border-top:0; border-bottom:1px solid var(--linha);
-  }
-  .fundo a{
-    flex-direction:row; gap:8px;
-    justify-content:flex-start;
-    padding:0 12px; font-size:.78rem;
-  }
-  .fundo a[aria-current="page"]{
-    box-shadow:inset 0 -2px 0 var(--tinta);
-  }
-
-  main{max-width:1040px;}
-  h1{font-size:1.5rem;}
-
-  /* duas colunas: os <li> são independentes, o grid não parte nada */
-  .lista{
-    display:grid; grid-template-columns:1fr 1fr;
-    column-gap:36px;
-    border-top:1px solid var(--linha);
-  }
-  /* a linha lê-se como uma linha: título à esquerda, estado à direita */
-  .linha{
-    flex-direction:row; align-items:baseline; gap:12px;
-    padding:12px 4px;
-  }
-  .linha .meta{margin-left:auto; text-align:right; white-space:nowrap;}
-  .linha .etiq{align-self:center; margin-top:0; flex:0 0 auto;}
-
-  .acoes{grid-template-columns:repeat(4,1fr);}
-  .cartao{padding:16px 18px;}
-  .vazio{padding:56px 0;}
-}
-
 /* ---------- rato --------------------------------------------------------
    No telemóvel só existe :active. Com rato, uma linha que não reage ao
    passar por cima parece morta — mas o realce só aparece onde há rato a
@@ -352,3 +303,104 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .cal-hora{font-size:11px; color:var(--muted);}
 .post .mais{margin:0; border-top:1px solid var(--linha);}
 .post .mais[open]{padding-bottom:4px;}
+
+/* =======================================================================
+   Ecrã grande — o PC do escritório
+
+   O mesmo desenho do Atelier (atelier/tema.css, «o desenho da referência»):
+   barra escura à esquerda, pesquisa em cima, conteúdo em cartões brancos
+   arredondados. Fica no fim do ficheiro para valer sobre tudo o que está
+   acima, que é o telemóvel. A pedido do Diogo, 2026-12-21: «no PC não está
+   igual ao Mac».
+   ======================================================================= */
+@media (min-width:900px){
+  :root{--raio:14px; --raio-p:10px; --escuro:#1b1916; --escuro-2:#2c2925; --escuro-tx:#c9c4bb;
+        --lado:262px; --margem:40px; --acento:#111;}
+  :root[data-empresa="opere"]{--acento:#0029bf;}
+  body{padding:62px 0 32px var(--lado); font-size:15px;}
+
+  .lado{display:flex; flex-direction:column; position:fixed; z-index:11; top:0; bottom:0; left:0; width:var(--lado);
+    overflow-y:auto; background:var(--escuro); color:var(--escuro-tx);}
+  .lado-topo{padding:20px 22px 16px; border-bottom:1px solid var(--escuro-2);}
+  .lado-marca{margin:0; color:#fff; font-family:"Simplon Mono",ui-monospace,monospace; font-size:.86rem;
+    letter-spacing:.14em; white-space:nowrap;}
+  .lado-empresas{display:flex; align-items:center; gap:8px; margin-top:8px; color:#7d786f; font-size:.88rem;}
+  .lado-empresas i{font-style:normal;}
+  .lado-empresas button{border:0; background:none; padding:4px 2px; font:inherit; letter-spacing:.05em; color:#8f8a81; cursor:pointer;}
+  .lado-empresas button[aria-pressed="true"],.lado-empresas button:hover{color:#fff;}
+  .lado-empresas button[aria-pressed="true"]{font-weight:700;}
+  .lado-menu{padding:12px 12px 24px;}
+  .lado-menu div + div{margin-top:10px; padding-top:10px; border-top:1px solid var(--escuro-2);}
+  .lado-menu a{display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:var(--raio-p);
+    color:var(--escuro-tx); font-size:.96rem; line-height:1.3; text-decoration:none;}
+  .lado-menu a[hidden]{display:none;}
+  .lado-menu a:hover{background:var(--escuro-2); color:#fff;}
+  .lado-menu a[aria-current="page"]{background:var(--escuro-2); color:#fff; font-weight:600;}
+  .lado .ico{width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6;
+    stroke-linecap:round; stroke-linejoin:round;}
+  .lado :focus-visible{outline-color:#fff;}
+
+  .fundo,.topo .marca,.topo .perfil{display:none;}
+  .topo{left:var(--lado); height:62px; padding:0 var(--margem);}
+  .topo-pesquisa{display:block; order:2; width:320px; padding:9px 14px; border:1px solid var(--linha);
+    border-radius:var(--raio-p); background:var(--papel); color:var(--muted); font-size:.94rem; line-height:1.3; text-decoration:none;}
+  .topo-pesquisa:hover{border-color:var(--muted);}
+
+  main{max-width:1320px; margin:0; padding:26px var(--margem) 40px;}
+  h1{font-size:1.85rem; font-weight:600; line-height:1.2; margin-bottom:6px;}
+  h2,.folha h2{font-size:1.05rem; font-weight:600; letter-spacing:0; text-transform:none; color:var(--tinta); margin:28px 0 10px;}
+  .sub{font-size:.9rem;}
+  label,.post-editor label{font-size:.9rem; font-weight:400; letter-spacing:0; text-transform:none; color:var(--tinta);}
+  .cartao{padding:18px 22px;}
+  .cartao b{font-size:.96rem; font-weight:600; letter-spacing:0; text-transform:none; color:var(--tinta);}
+
+  .lista{background:var(--papel); border:1px solid var(--linha); border-radius:var(--raio); overflow:hidden;}
+  .lista li:last-child{border-bottom:0;}
+  .lista{margin-bottom:16px;}
+  main input[type="search"]{margin-bottom:14px;}
+  .cartao>h2:first-child{margin-top:0;}
+  .linha{flex-direction:row; align-items:baseline; gap:12px; padding:12px 18px;}
+  .linha .titulo{font-weight:500; font-size:.96rem;}
+  .linha .meta{margin-left:auto; text-align:right; font-size:.88rem;}
+  .linha .etiq{align-self:center; margin-top:0; flex:0 0 auto;}
+  .linha.destacado{padding-left:18px;}
+  .etiq{font-size:.78rem; letter-spacing:0;}
+  .vazio{padding:56px 0;}
+
+  /* botões do tamanho do que dizem, não da coluna */
+  .acoes,.post .acoes{display:flex; flex-wrap:wrap; gap:8px;}
+  .acao{min-height:38px; padding:8px 16px; border-radius:var(--raio-p); font-size:.9rem;}
+  .acao-forte{background:var(--acento); border-color:var(--acento); color:#fff;}
+  .cal-barra .acao{width:38px; border-color:var(--linha);}
+  input[type="search"],input[type="text"],textarea,select,
+  .post-editor input,.post-editor select,.post-editor textarea{min-height:40px; padding:9px 12px; border-radius:var(--raio-p); font-size:.96rem;}
+  .post-editor{max-width:820px;}
+  .folha{left:auto; right:var(--margem); bottom:24px; width:460px; border:1px solid var(--linha); border-radius:var(--raio);}
+
+  /* o calendário é um cartão */
+  .cal-barra{justify-content:flex-start; margin:18px 0 4px;}
+  .cal-barra h2{order:-1; margin:0 auto 0 0; font-size:1.15rem;}
+  .cal-nota{text-align:left; margin-bottom:12px;}
+  .cal{border:1px solid var(--linha); border-radius:var(--raio); border-collapse:separate; border-spacing:0; overflow:hidden;}
+  .cal th{padding:10px; text-align:left; font-size:.84rem;}
+  .cal td{height:104px; padding:0 8px 8px; border:0; border-top:1px solid var(--linha); border-left:1px solid var(--linha);}
+  .cal td:first-child{border-left:0;}
+  .cal-fora{background:var(--fundo);}
+  .cal-certo{box-shadow:none; background:#fbf9f5;}
+  .cal-certo .cal-dia{font-weight:600;}
+  .cal-hora{font-weight:400;}
+  .cal-dia{padding:8px 2px 4px;}
+  .cal-hoje .cal-dia{text-decoration:none; color:var(--acento);}
+  .cal-hoje{box-shadow:inset 0 0 0 2px var(--acento);}
+  .cal-post{padding:5px 8px; border-radius:4px; font-size:.84rem;}
+  .cal-post span{white-space:normal;}
+  .cal-detalhe{grid-template-columns:1fr;}
+  .posts{grid-template-columns:repeat(auto-fill,minmax(520px,1fr));}
+  .posts.cal-detalhe{grid-template-columns:1fr;}
+  .post{gap:16px; padding:18px;}
+  .post-img{width:160px; height:160px; flex-basis:160px; border-radius:var(--raio-p);}
+}
+@media (min-width:900px) and (max-width:1099px){
+  :root{--lado:216px; --margem:24px;}
+  .posts{grid-template-columns:1fr;}
+}

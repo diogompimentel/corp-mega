@@ -14,6 +14,36 @@
 </head>
 <body>
 
+<!-- O PC: a mesma barra escura do Atelier (atelier/casca.js). Só aparece em
+     ecrã largo; no telemóvel a navegação é a barra de baixo. -->
+<aside class="lado" aria-label="Áreas do atelier">
+  <div class="lado-topo">
+    <p class="lado-marca">CO.RP ARQUITETOS</p>
+    <div class="lado-empresas">
+      <button type="button" data-marca="corp" aria-pressed="true">CO.RP</button><i aria-hidden="true">|</i>
+      <button type="button" data-marca="opere" aria-pressed="false">OPERE</button>
+    </div>
+  </div>
+  <nav class="lado-menu" aria-label="Menu">
+    <div>
+      <a href="#/hoje" data-area="hoje"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Hoje</a>
+      <a href="#/consultas" data-area="consultas"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8.5 13h7M8.5 16.5h5"/></svg>Consultas</a>
+      <a href="#/projetos" data-area="projetos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11z"/><path d="M10 20v-6h4v6"/></svg>Projetos</a>
+    </div>
+    <div>
+      <a href="#/clientes" data-area="clientes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 20c.6-3.8 3-5.5 6-5.5s5.4 1.7 6 5.5M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.5 15c2 .7 3.1 2.3 3.5 5"/></svg>Clientes</a>
+      <a href="#/financeiro" data-area="financeiro"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/><path d="M15.5 7H20v4.5"/></svg>Financeiro</a>
+      <a href="#/colaboracoes" data-area="colaboracoes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4.5"/><circle cx="16" cy="12" r="4.5"/></svg>Colaborações</a>
+      <a href="#/publicacoes" data-area="publicacoes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.5"/><path d="M4.5 17l5-4 3.5 2.5 3-2.5 3.5 3"/></svg>Publicações</a>
+    </div>
+    <div>
+      <a href="#/tarefas" data-area="tarefas"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12l2.500 2.500 4.500-5"/></svg>Tarefas</a>
+      <a href="#/qualidade" data-area="qualidade"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l7 2.500v5.500c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2.2 2.200L15 10.5"/></svg>Por resolver</a>
+      <a href="#/perfil" data-area="perfil"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.600l2.1 2.100M16.3 16.300l2.1 2.100M18.4 5.600l-2.1 2.100M7.7 16.300l-2.1 2.1"/></svg>Perfil</a>
+    </div>
+  </nav>
+</aside>
+
 <header class="topo">
   <!-- Quem usa comando de voz diz o que vê. A explicação vem a seguir ao
        nome da marca, não em vez dele: o nome acessível fica «CO.RP —
@@ -22,6 +52,7 @@
     <span id="marcaAtual">CO.RP</span><span class="so-se-ouve"> — trocar de marca</span>
   </button>
   <span class="estado-sync" id="estadoSync" role="status" aria-live="polite"></span>
+  <a class="topo-pesquisa" href="#/pesquisa">Pesquisar projetos, clientes, tarefas…</a>
   <button type="button" class="perfil" data-rota-ir="perfil" aria-label="Perfil e sincronização">⋯</button>
 </header>
 

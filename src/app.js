@@ -211,8 +211,10 @@ function pintar(){
 }
 
 function marcarNavegacao(rota){
-  document.querySelectorAll(".fundo a").forEach(a => {
-    const minha = a.getAttribute("data-rota");
+  document.querySelectorAll(".fundo a, .lado a").forEach(a => {
+    const minha = a.getAttribute("data-rota") || a.getAttribute("data-area");
+    /* uma área que a conta não pode ver não aparece, como no Perfil */
+    if(minha === "financeiro") a.hidden = !estado.financeiro;
     if(minha === rota || (rota === "projeto" && minha === "projetos"))
       a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -492,10 +494,15 @@ async function mandarAoProjeto(tipo, p, valor, extra){
   await actualizarPendentes();
 }
 
-async function trocarMarca(){
-  estado.marca = estado.marca === "corp" ? "opere" : "corp";
+async function trocarMarca(para){
+  const nova = para || (estado.marca === "corp" ? "opere" : "corp");
+  if(nova === estado.marca) return;
+  estado.marca = nova;
   const m = document.getElementById("marcaAtual");
   if(m) m.textContent = estado.marca === "opere" ? "OPERE" : "CO.RP";
+  document.documentElement.setAttribute("data-empresa", estado.marca);
+  document.querySelectorAll("[data-marca]").forEach(b =>
+    b.setAttribute("aria-pressed", b.getAttribute("data-marca") === estado.marca ? "true" : "false"));
   /* os posts são por marca: os da outra não ficam no ecrã */
   estado.posts = null; estado.sugestoesPosts = []; estado.postAberto = null;
   estado.postEditando = null; estado.postsMensagem = null;
@@ -896,6 +903,8 @@ async function arrancar(){
   });
   const marca = document.querySelector('[data-acao="trocar-marca"]');
   if(marca) marca.addEventListener("click", () => trocarMarca());
+  document.querySelectorAll("[data-marca]").forEach(b =>
+    b.addEventListener("click", () => trocarMarca(b.getAttribute("data-marca"))));
 
   window.addEventListener("online", () => { sincronizar(); });
   window.addEventListener("offline", () => { estado.stale = true; pintar(); });
