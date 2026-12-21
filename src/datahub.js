@@ -25,7 +25,9 @@ export function criarDataHub({graph, siteId, listas}){
            modelo canónico */
         /* o estado da linha não vai no Payload e é preciso: uma exceção
            resolvida não pode voltar a pedir o mesmo trabalho */
-        return Object.assign({}, p, {__itemId:item.id, __etag:item["@odata.etag"] || null,
+        /* nem todos os modelos levam «id» (colaborações e prémios não levam),
+           e sem ele o IndexedDB recusa guardá-los */
+        return Object.assign({}, p, {id:p.id || f.EntityId || ("item-" + item.id), __itemId:item.id, __etag:item["@odata.etag"] || null,
                                      __status:f.Status || null});
       }catch(e){ /* payload ilegível: devolve-se os campos, que são melhores que nada */ }
     }
@@ -158,8 +160,9 @@ export async function carregarCarteira(hub){
   carteira.projects = comDinheiro.projetos;
   carteira.semFinanceiro = comDinheiro.semAcesso;
 
-  for(const nome of LISTAS){
-    if(nome === "Projects") continue;
+  /* ao mesmo tempo: uma a seguir à outra eram oito segundos à espera */
+  await Promise.all(LISTAS.map(async nome => {
+    if(nome === "Projects") return;
     try{
       const itens = (await hub.list(nome)) || [];
       carteira[CHAVE[nome]] = (nome === "Conflicts")
@@ -173,7 +176,7 @@ export async function carregarCarteira(hub){
     }catch(e){
       carteira.fontesEmFalta.push(nome);
     }
-  }
+  }));
 
   /* A saúde das fontes é publicada pelo Sync Agent; o telemóvel lê-a, não a
      recalcula — não tem como saber se o Moloni foi lido no Mac. */

@@ -59,7 +59,7 @@ function mesmaCoisa(a, b){
 export function render(modelo){
   modelo = modelo || {};
   const itens = modelo.itens || [];
-  const velho = modelo.stale ? avisoVelho(modelo.lastSync) : "";
+  const velho = modelo.stale ? avisoVelho(modelo.lastSync, modelo.razaoVelho) : "";
 
   const por = {casa:[], espera:[], dinheiro:[]};
   itens.forEach(i => (por[grupoDe(i)] || por.casa).push(i));
@@ -87,8 +87,19 @@ export function render(modelo){
     /* os totais já estão no cabeçalho */
     const titulo = '<h2 class="hoje-grupo">' + esc(g.titulo) + '</h2>';
     if(!lista.length) return titulo + '<p class="sub">' + esc(g.vazio) + '</p>';
-    return titulo + '<ul class="lista">' + agrupar(lista).map(gr =>
-      gr.itens.map((i, n) => linha(i, gr, n, modelo, comMarca)).join("")).join("") + '</ul>';
+    /* Cada trabalho repetido é um cartão com o seu título por fora; os
+       sozinhos seguidos partilham um. O título dentro da lista ficava colado
+       à margem, e o item seguinte parecia pertencer-lhe. */
+    let h = "", aberta = false;
+    agrupar(lista).forEach(gr => {
+      const junto = gr.itens.length > 1;
+      if(aberta && junto){ h += '</ul>'; aberta = false; }
+      if(junto) h += cabecaDoGrupo(gr);
+      if(junto || !aberta) h += '<ul class="lista">';
+      h += gr.itens.map(i => linha(i, gr, modelo, comMarca)).join("");
+      if(junto) h += '</ul>'; else aberta = true;
+    });
+    return titulo + h + (aberta ? '</ul>' : "");
   }).join("");
 }
 
@@ -118,14 +129,16 @@ function acaoDaQualidade(i){
   if(i.type !== "quality" || !i.rotulo || i.rotulo === "Resolver" || mesmaCoisa(i.rotulo, i.title)) return "";
   return i.rotulo;
 }
-function linha(i, g, n, modelo, comMarca){
+function cabecaDoGrupo(g){
+  const acao = acaoDaQualidade(g.itens[0]);
+  return '<h3 class="hoje-tarefa">' + esc(acao || partes(g.titulo).titulo) + ' · ' + g.itens.length
+    + (acao ? '<span>' + esc(g.titulo) + '</span>' : '') + '</h3>';
+}
+function linha(i, g, modelo, comMarca){
   const p = prazo(i.dueAt, modelo.now);
   const proj = projetoDe(i, modelo.projetos);
   const projeto = proj ? nomeLimpo(proj.name || proj.folderRef) : (i.projectRef ? nomeLimpo(i.projectRef) : null);
   const muitos = g.itens.length > 1;
-  const cabeca = (muitos && n === 0)
-    ? '<li class="sub">' + esc(partes(g.titulo).titulo) + ' · ' + g.itens.length + '</li>'
-    : '';
   /* O porquê por inteiro — «trabalho concluído com saldo por faturar» diz
      mais do que «por faturar» —, e só quando não repete o título. */
   /* Numa exceção de qualidade, o título era a explicação e o que fazer não
@@ -134,7 +147,8 @@ function linha(i, g, n, modelo, comMarca){
   const acao = acaoDaQualidade(i);
   const dito = acao ? {titulo:acao, ressalva:""} : partes(i.title);
   const porque = [dito.ressalva,
-    String(acao ? i.title : (i.reason && !mesmaCoisa(i.reason, i.title)) ? i.reason
+    /* no grupo, a explicação já está no título dele */
+    String(acao ? (muitos ? "" : i.title) : (i.reason && !mesmaCoisa(i.reason, i.title)) ? i.reason
             : (i.type === "task" ? "" : (RAZAO[i.type] || "")))
       .replace(/\b1 dia\(s\)/g, "1 dia").replace(/dia\(s\)/g, "dias")]
     .filter(Boolean).join(" · ");
@@ -144,8 +158,7 @@ function linha(i, g, n, modelo, comMarca){
   const ha = (typeof i.waitingDays === "number")
     ? (i.waitingDays === 0 ? "desde hoje" : ("há " + i.waitingDays + " d")) : "";
   const marca = comMarca && i.brand ? (i.brand === "opere" ? "OPERE" : "CO.RP") : "";
-  return cabeca
-    + '<li><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
+  return '<li><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
     + ' data-item="' + esc(i.id) + '"'
     + (i.projectId ? ' data-projeto="' + esc(i.projectId) + '"' : '') + '>'
     + '<span class="titulo">' + esc(muitos ? (projeto || dito.titulo) : dito.titulo) + '</span>'

@@ -6,6 +6,7 @@
 import {criarRouter} from "./router.js";
 import {criarStore} from "./store.js";
 import {criarSync, criarBootstrap, uuid} from "./sync.js";
+import {porMarca} from "./marca.js";
 import {criarGraph} from "./graph.js";
 import {criarDataHub, descobrirSite, carregarCarteira, LISTAS_NECESSARIAS} from "./datahub.js";
 import {construir, procurar} from "./search.js";
@@ -132,7 +133,7 @@ function pintar(){
      devolve os projetos pela ordem em que os escreveu, que não é ordem
      nenhuma. */
   const projetos = ordenarCarteira(filtrar(estado.projetos, estado.financeiro));
-  const comum = {stale:estado.stale, lastSync:estado.lastSync, now:new Date().toISOString(),
+  const comum = {stale:estado.stale && !estado.aLer && !estado.aLigar, razaoVelho:navigator.onLine ? "Não atualizou" : "Sem rede", lastSync:estado.lastSync, now:new Date().toISOString(),
                  projetos, semFinanceiro:!estado.financeiro,
                  frescura:estado.frescura || {}};
   let html = "";
@@ -221,14 +222,16 @@ function marcarNavegacao(rota){
   });
   const s = document.getElementById("estadoSync");
   if(s){
-    /* «offline» é falta de rede. Uma sessão por iniciar não é offline — e
-       dizer-lhe offline manda a pessoa procurar rede que já tem. */
-    const semSessao = !estado.utilizador;
-    const estadoReal = semSessao ? "erro" : (estado.stale ? "offline" : estado.sync);
-    s.setAttribute("data-estado", estadoReal);
-    s.textContent = semSessao ? "sem sessão"
-      : (estado.stale ? "offline"
-        : (estado.pendentes ? estado.pendentes + " por enviar" : ""));
+    /* Cada estado diz o que é: «offline» servia para tudo, também para uma
+       leitura a meio e para uma falha com a rede a funcionar. */
+    const semSessao = !estado.utilizador && !estado.aLigar;
+    const dito = estado.aLer || (estado.aLigar && !estado.erro) ? ["a-sincronizar", "a atualizar…"]
+      : semSessao ? ["erro", "sem sessão"]
+      : estado.stale ? (navigator.onLine ? ["offline", "não atualizou"] : ["offline", "sem rede"])
+      : [estado.sync, estado.pendentes ? estado.pendentes + " por enviar" : ""];
+    s.setAttribute("data-estado", dito[0]);
+    s.textContent = dito[1];
+    s.title = estado.stale && !estado.aLer && estado.erroDeLeitura ? "Data Hub: " + estado.erroDeLeitura : "";
   }
 }
 
@@ -506,6 +509,7 @@ async function trocarMarca(para){
   /* os posts são por marca: os da outra não ficam no ecrã */
   estado.posts = null; estado.sugestoesPosts = []; estado.postAberto = null;
   estado.postEditando = null; estado.postsMensagem = null;
+  mostrarMarca(); pintar();
   await sincronizar();
 }
 
@@ -812,25 +816,34 @@ async function carregarDoHub(){
   return carregarCarteira(hub);
 }
 
-async function sincronizar(){
-  estado.sync = "a-sincronizar";
-  marcarNavegacao(router.actual().nome);
-  const bootstrap = criarBootstrap({store, carregar:carregarDoHub});
-  const b = await bootstrap();
-  estado.projetos = comRotulos((b.projects || []).filter(p =>
-    !p.brand || p.brand === estado.marca));
-  estado.clientes = b.clients || [];
-  estado.tarefas = b.tasks || [];
-  estado.consultas = b.consultations || [];
-  estado.qualidade = b.quality || [];
+/* As duas marcas ficam guardadas; no ecrã está uma. Trocar de marca é voltar
+   a filtrar, sem esperar pela rede. */
+function mostrarMarca(){
+  const m = porMarca(estado.bruto, estado.marca);
+  estado.projetos = comRotulos(m.projetos);
+  estado.clientes = m.clientes; estado.tarefas = m.tarefas;
+  estado.consultas = m.consultas; estado.qualidade = m.qualidade;
   /* As notas voltam do Data Hub como tudo o resto: escritas só em memória,
      desapareciam na recarga seguinte. */
-  estado.notas = (b.notes || []).map(notaCanonica);
-  /* Colaborações e prémios são de uma marca só, como os projetos: somar as
-     duas contabilidades num total era inventar um número que ninguém tem. */
-  estado.colaboracoes = (b.collaborations || []).filter(c =>
-    !c.brand || c.brand === estado.marca);
-  estado.premios = (b.awards || []).filter(p => !p.brand || p.brand === estado.marca);
+  estado.notas = m.notas.map(notaCanonica);
+  estado.colaboracoes = m.colaboracoes; estado.premios = m.premios;
+  estado.indice = construir({projetos:estado.projetos, clientes:estado.clientes,
+                             tarefas:estado.tarefas, consultas:estado.consultas});
+}
+
+let tentarDeNovo = null;
+async function sincronizar(){
+  clearTimeout(tentarDeNovo);
+  estado.aLer = true;
+  marcarNavegacao(router.actual().nome);
+  let b;
+  try{ b = await criarBootstrap({store, carregar:carregarDoHub})(); }
+  finally{ estado.aLer = false; }
+  estado.bruto = b;
+  mostrarMarca();
+  estado.erroDeLeitura = b.stale ? (b.erro || null) : null;
+  /* com rede e sem resposta, tenta-se outra vez sozinho */
+  if(b.stale && hub && navigator.onLine) tentarDeNovo = setTimeout(sincronizar, 60000);
   if(b.fontes) estado.fontes = b.fontes;
   /* Até que dia vai cada fonte. Vem publicado pelo Sync Agent: o telemóvel
      não leu o SAF-T e não tem como o datar por conta própria. */
@@ -847,9 +860,6 @@ async function sincronizar(){
     estado.fontesEmFalta = estado.fontesEmFalta.concat(["ProjectFinance"]);
   estado.stale = b.stale;
   estado.lastSync = b.lastSync;
-  estado.indice = construir({projetos:estado.projetos, clientes:estado.clientes,
-                             tarefas:estado.tarefas,
-                             consultas:estado.consultas});
   if(!b.stale) await sync.flushOutbox();
   await actualizarPendentes();
   pintar();
@@ -861,7 +871,25 @@ async function arrancar(){
      no fim, e uma app registada no Entra por configurar ficava sem offline
      sem ninguém perceber porquê. */
   if("serviceWorker" in navigator){
-    try{ await navigator.serviceWorker.register("./sw.js"); }
+    /* Há versão nova: recarrega-se já, menos a meio de um post, que se
+       perdia. Aí espera por se fechar o editor. */
+    navigator.serviceWorker.addEventListener("message", ev => {
+      if(ev.data !== "versao-nova") return;
+      if(ev.ports && ev.ports[0]) ev.ports[0].postMessage("estou-aqui");
+      const tenta = () => {
+        const aEscrever = estado.postEditando || estado.postsAGravar
+          || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
+        if(aEscrever) setTimeout(tenta, 5000); else window.location.reload();
+      };
+      tenta();
+    });
+    try{
+      const reg = await navigator.serviceWorker.register("./sw.js");
+      /* uma app instalada fica aberta dias: pergunta ao voltar a ela */
+      document.addEventListener("visibilitychange", () => {
+        if(document.visibilityState === "visible") reg.update().catch(() => {});
+      });
+    }
     catch(e){ /* sem SW, a app continua — só não abre sem rede */ }
   }
 
@@ -963,16 +991,10 @@ async function sincronizarLocal(){
     store.getAll("consultations"), store.getAll("quality"),
     store.getAll("collaborations"), store.getAll("awards"), store.getAll("notes")
   ]);
-  estado.projetos = comRotulos(projects); estado.clientes = clients; estado.tarefas = tasks;
-  estado.consultas = consultations; estado.qualidade = quality;
-  estado.notas = (notes || []).map(notaCanonica);
-  estado.colaboracoes = (collaborations || []).filter(c =>
-    !c.brand || c.brand === estado.marca);
-  estado.premios = (awards || []).filter(p => !p.brand || p.brand === estado.marca);
+  estado.bruto = {projects, clients, tasks, consultations, quality, collaborations, awards, notes};
+  mostrarMarca();
   estado.lastSync = await store.meta("lastSync");
   estado.stale = !!estado.lastSync;
-  estado.indice = construir({projetos:projects, clientes:clients,
-                             tarefas:tasks, consultas:consultations});
   await actualizarPendentes();
 }
 

@@ -238,6 +238,10 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .mais>summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:var(--tap-min);display:flex;align-items:center}
 
 
+/* o trabalho que se repete em vários projetos */
+.hoje-tarefa{margin:14px 0 6px; font-size:.92rem; font-weight:600; letter-spacing:0; text-transform:none;}
+.hoje-tarefa span{display:block; margin-top:2px; font-size:.8rem; font-weight:400; color:var(--muted);}
+
 /* ---------- posts ---------------------------------------------------------
    Cartões com a imagem à esquerda no telemóvel e em grelha no computador:
    a mesma página serve os dois. */
@@ -313,7 +317,9 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
    acima, que é o telemóvel. A pedido do Diogo, 2026-12-21: «no PC não está
    igual ao Mac».
    ======================================================================= */
-@media (min-width:900px){
+/* Com rato, o desenho do PC começa aos 640: no Windows a escala do ecrã faz
+   de uma janela normal uma janela «estreita», e abria a do telemóvel. */
+@media (min-width:900px), (min-width:640px) and (hover:hover) and (pointer:fine){
   :root{--raio:14px; --raio-p:10px; --escuro:#1b1916; --escuro-2:#2c2925; --escuro-tx:#c9c4bb;
         --lado:262px; --margem:40px; --acento:#111;}
   :root[data-empresa="opere"]{--acento:#0029bf;}
@@ -362,6 +368,9 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .linha{flex-direction:row; align-items:baseline; gap:12px; padding:12px 18px;}
   .linha .titulo{font-weight:500; font-size:.96rem;}
   .linha .meta{margin-left:auto; text-align:right; font-size:.88rem;}
+  /* com duas colunas de detalhe, a do meio começa sempre no mesmo sítio */
+  .linha:has(.meta + .meta) .titulo{flex:0 0 38%;}
+  .linha .meta:has(+ .meta){margin-left:0; text-align:left;}
   .linha .etiq{align-self:center; margin-top:0; flex:0 0 auto;}
   .linha.destacado{padding-left:18px;}
   .etiq{font-size:.78rem; letter-spacing:0;}
@@ -400,7 +409,11 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .post{gap:16px; padding:18px;}
   .post-img{width:160px; height:160px; flex-basis:160px; border-radius:var(--raio-p);}
 }
-@media (min-width:900px) and (max-width:1099px){
+@media (min-width:900px) and (max-width:1099px), (min-width:640px) and (max-width:899px) and (hover:hover) and (pointer:fine){
   :root{--lado:216px; --margem:24px;}
   .posts{grid-template-columns:1fr;}
+}
+@media (min-width:640px) and (max-width:899px) and (hover:hover) and (pointer:fine){
+  .post-img{width:96px; height:96px; flex-basis:96px;}
+  .cal td{height:88px; padding:0 4px 6px;}
 }

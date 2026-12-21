@@ -27,13 +27,12 @@ export function render(modelo){
         const n = projetosDe(c.id);
         return '<li class="linha' + (c.id === destaque ? " destacado" : "") + '">'
           + '<span class="titulo">' + esc(c.name || "sem nome") + '</span>'
-          + '<span class="meta">' + (c.brands || []).map(b =>
-              b === "opere" ? "OPERE" : "CO.RP").join(" · ")
-          + (n ? " · " + n + " projeto(s)" : "") + '</span>'
-          + '<span class="meta">'
-          + (tel ? '<a href="tel:' + esc(tel) + '">telefonar</a>' : '')
-          + (tel && mail ? " · " : "")
-          + (mail ? '<a href="mailto:' + esc(mail) + '">email</a>' : '')
-          + '</span></li>';
+          + '<span class="meta">' + [
+              /* a lista já é de uma empresa só: a marca diz-se quando são as duas */
+              (c.brands || []).length > 1 ? "CO.RP e OPERE" : "",
+              n ? n + (n === 1 ? " projeto" : " projetos") : "",
+              tel ? '<a href="tel:' + esc(tel) + '">telefonar</a>' : "",
+              mail ? '<a href="mailto:' + esc(mail) + '">email</a>' : ""
+            ].filter(Boolean).join(" · ") + '</span></li>';
       }).join("") + '</ul>';
 }

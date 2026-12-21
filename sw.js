@@ -9,7 +9,7 @@
        telemóvel seria pôr lá o que se disse que não ia para lá. Os dados
        operacionais vivem em IndexedDB, que a app controla e limpa.
    ======================================================================= */
-const CACHE = "mega-pwa-v1-ff721e5acd";
+const CACHE = "mega-pwa-v1-7bb1f4797b";
 
 /* A lista sai do bundle, escrita pelo «mobile/build.py» na construção.
    Escrita à mão derivava: uma vista entrava na app e nunca entrava aqui,
@@ -31,6 +31,7 @@ const SHELL = [
   "./src/datahub.js",
   "./src/formato.js",
   "./src/graph.js",
+  "./src/marca.js",
   "./src/permissoes.js",
   "./src/posts.js",
   "./src/router.js",
@@ -54,14 +55,34 @@ const SHELL = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c =>
+    /* «reload»: sem isto a versão nova guardava ficheiros velhos que o browser
+       ainda tinha à mão durante dez minutos. */
+    c.addAll(SHELL.map(u => new Request(u, {cache:"reload"})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(nomes => Promise.all(
     nomes.filter(n => n !== CACHE).map(n => caches.delete(n))
-  )).then(() => self.clients.claim()));
+  )).then(() => self.clients.claim()).then(() => {
+    /* sem «return»: a página a recarregar espera por esta ativação, e se a
+       ativação esperasse pela página ficavam as duas paradas */
+    recarregarAsAntigas();
+  }));
 });
+
+/* Uma versão nova só se via à segunda vez que se abria a app. As páginas de
+   agora respondem «estou-aqui» e recarregam sozinhas quando é seguro; uma que
+   não responde é de antes desta versão, e recarrega-se daqui. */
+function recarregarAsAntigas(){
+  return self.clients.matchAll({type:"window"}).then(janelas => Promise.all(janelas.map(j =>
+    new Promise(ok => {
+      const canal = new MessageChannel();
+      const espera = setTimeout(() => { ok(); j.navigate(j.url).catch(() => {}); }, 1500);
+      canal.port1.onmessage = () => { clearTimeout(espera); ok(); };
+      j.postMessage("versao-nova", [canal.port2]);
+    }))));
+}
 
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);

@@ -9,7 +9,9 @@
    continua a funcionar na sessão, e diz que não persiste. */
 
 const BD = "corp-mega-app";
-const VERSAO = 1;
+/* 2: quem instalou a app antes de haver «collaborations» e «awards» nunca as
+   ganhou, porque a versão não mudou quando elas entraram. */
+const VERSAO = 2;
 const LOJAS = ["projects", "clients", "consultations", "tasks", "notes",
                "quality", "collaborations", "awards", "outbox", "meta"];
 
@@ -24,8 +26,13 @@ function abrir(){
           db.createObjectStore(l, {keyPath:l === "meta" ? "chave" : "id"});
       });
     };
-    p.onsuccess = () => resolve(p.result);
+    p.onsuccess = () => {
+      /* não trancar a próxima versão, aberta noutra janela */
+      p.result.onversionchange = () => p.result.close();
+      resolve(p.result);
+    };
     p.onerror = () => reject(p.error);
+    p.onblocked = () => setTimeout(() => reject(new Error("outra janela aberta")), 3000);
   });
 }
 

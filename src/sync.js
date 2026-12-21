@@ -89,25 +89,9 @@ export function criarSync({store, estaOnline, enviar, aoMudarEstado}){
    a app a mentir sobre a carteira. */
 export function criarBootstrap({store, carregar}){
   return async function bootstrap(){
-    try{
-      const novo = await carregar();
-      const agora = new Date().toISOString();
-      await Promise.all([
-        store.clear("projects").then(() => store.putMany("projects", novo.projects || [])),
-        store.clear("clients").then(() => store.putMany("clients", novo.clients || [])),
-        store.clear("consultations").then(() => store.putMany("consultations", novo.consultations || [])),
-        store.clear("tasks").then(() => store.putMany("tasks", novo.tasks || [])),
-        store.clear("quality").then(() => store.putMany("quality", novo.quality || [])),
-        store.clear("collaborations").then(() => store.putMany("collaborations", novo.collaborations || [])),
-        store.clear("awards").then(() => store.putMany("awards", novo.awards || [])),
-        store.clear("notes").then(() => store.putMany("notes", novo.notes || []))
-      ]);
-      await store.meta("lastSync", agora);
-      /* A idade de cada fonte guarda-se com o retrato: sem rede, o dinheiro
-         em cache continua a poder dizer de quando é. */
-      await store.meta("frescura", novo.frescura || null);
-      return Object.assign({stale:false, lastSync:agora}, novo);
-    }catch(e){
+    let novo;
+    try{ novo = await carregar(); }
+    catch(e){
       const [projects, clients, consultations, tasks, quality,
              collaborations, awards, notes] = await Promise.all([
         store.getAll("projects"), store.getAll("clients"), store.getAll("consultations"),
@@ -120,5 +104,21 @@ export function criarBootstrap({store, carregar}){
               collaborations, awards, notes,
               erro:String(e && e.message || e)};
     }
+
+    /* Ler correu bem: é isto que se mostra. Guardar no aparelho é outra
+       coisa, e uma gravação recusada deitava fora o que se acabara de ler e
+       dizia «offline» com a rede a funcionar. */
+    const agora = new Date().toISOString();
+    let erroAoGuardar = null;
+    try{
+      await Promise.all(["projects", "clients", "consultations", "tasks", "quality",
+                         "collaborations", "awards", "notes"].map(l =>
+        store.clear(l).then(() => store.putMany(l, novo[l] || []))));
+      await store.meta("lastSync", agora);
+      /* A idade de cada fonte guarda-se com o retrato: sem rede, o dinheiro
+         em cache continua a poder dizer de quando é. */
+      await store.meta("frescura", novo.frescura || null);
+    }catch(e){ erroAoGuardar = String(e && e.message || e); }
+    return Object.assign({stale:false, lastSync:agora, erroAoGuardar}, novo);
   };
 }
