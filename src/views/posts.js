@@ -113,7 +113,7 @@ function redes(p, m){
 function cartao(p, m){
   const acoes = acoesPossiveis(p, m.eu);
   return '<li class="post">'
-    + imagem((m.miniaturas || {})[p.imageId], p.imageName)
+    + imagem((m.grandes || {})[p.imageId] || (m.miniaturas || {})[p.imageId], p.imageName)
     + '<div class="post-corpo">'
     + '<span class="etiq etiq-' + esc(p.status) + '">' + esc(ROTULO[p.status] || p.status) + '</span>'
     + '<b>' + esc(nomeDoPost(p)) + '</b>'

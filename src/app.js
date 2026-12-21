@@ -41,7 +41,7 @@ const estado = {
      lida ao entrar no ecrã e nunca guardada em cache. As imagens vivem na biblioteca do site do Data Hub, em
      «Publicacoes/Imagens/<pasta do projeto>». */
   posts:null, postsALer:false, postsAGravar:false, postsMensagem:null, postEditando:null,
-  imagensPorProjeto:{}, miniaturas:{}, sugestoesPosts:[], postAberto:null, mesPosts:null,
+  imagensPorProjeto:{}, miniaturas:{}, grandes:{}, sugestoesPosts:[], postAberto:null, mesPosts:null,
   /* até se saber se há sessão, não se pede a ninguém que a inicie */
   aLigar:true,
   /* Por omissão não se vê o financeiro: o silêncio fecha a porta, não a
@@ -188,7 +188,7 @@ function pintar(){
     html += verPosts({posts:estado.posts, eu:estado.utilizador && estado.utilizador.upn,
                   aLer:estado.postsALer, aGravar:estado.postsAGravar,
                   mensagem:estado.postsMensagem, editando:estado.postEditando,
-                  projetos:estado.projetos, miniaturas:estado.miniaturas,
+                  projetos:estado.projetos, miniaturas:estado.miniaturas, grandes:estado.grandes,
                   sugestoes:estado.sugestoesPosts, aberto:estado.postAberto, marca:estado.marca,
                   mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar});
   else if(r.nome === "pesquisa")
@@ -586,25 +586,30 @@ async function imagensDoProjeto(ref){
   let lista = [];
   try{
     const r = await graphAtual.get(caminhoDrive(PASTA_IMAGENS + "/" + ref)
-      + ":/children?$expand=thumbnails&$top=200");
+      + ":/children?$expand=thumbnails($select=large,c1600x1600)&$top=200");
     lista = (r.value || []).filter(x => x.file && /^image\//.test((x.file.mimeType || "")))
       .map(x => {
         const t = (x.thumbnails || [])[0] || {};
-        const url = (t.medium || t.large || t.small || {}).url || null;
-        if(url) estado.miniaturas[x.id] = url;
+        const url = (t.large || t.c1600x1600 || {}).url || null;
+        guardarImagens(x.id, t);
         return {id:x.id, name:x.name, thumb:url};
       });
   }catch(e){ if(e.status !== 404) throw e; }
   estado.imagensPorProjeto[ref] = lista;
   return lista;
 }
+/* A «medium» da Microsoft tem 176 px e saía esborratada em tamanho grande:
+   no calendário e na galeria vai a de 800, no post aberto a de 1600. */
+function guardarImagens(id, t){
+  const media = (t.large || t.c1600x1600 || {}).url, grande = (t.c1600x1600 || t.large || {}).url;
+  if(media) estado.miniaturas[id] = media;
+  if(grande) estado.grandes[id] = grande;
+}
 async function miniatura(id){
   if(!id || estado.miniaturas[id]) return;
   try{
-    const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(id) + "/thumbnails");
-    const t = (r.value || [])[0] || {};
-    const url = (t.medium || t.large || t.small || {}).url;
-    if(url) estado.miniaturas[id] = url;
+    const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(id) + "/thumbnails?$select=large,c1600x1600");
+    guardarImagens(id, (r.value || [])[0] || {});
   }catch(e){ /* sem miniatura, o cartão diz «sem imagem» */ }
 }
 function porIdDoPost(id){ return (estado.posts || []).filter(p => p.id === id)[0] || null; }
