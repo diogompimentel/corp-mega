@@ -9,7 +9,8 @@
 import {esc} from "../formato.js";
 import {ROTULO, acoesPossiveis, porSeccao, podeRemarcar, podeApagar,
         calendarioDoMes, mesDe, eDiaDePost, horarioDe,
-        REDES, redesDe, textoDaRede, refDoConcurso, imagensDoPost} from "../posts.js";
+        REDES, redesDe, textoDaRede, refDoConcurso, imagensDoPost,
+        historicoPorProjeto, imagensJaSaidas} from "../posts.js";
 
 function dataPt(s){
   if(!s) return "sem data";
@@ -136,6 +137,21 @@ function cartao(p, m, detalhe){
     + '</div></li>';
 }
 
+/* Substitui a secção «Publicados», que mostrava só os últimos dez. Cada
+   linha abre o post no painel ao lado, com os botões de sempre. */
+function historico(posts){
+  const g = historicoPorProjeto(posts);
+  return '<h2 class="hoje-grupo">Já saiu, por projeto' + (g.length ? ' · ' + g.length : '') + '</h2>'
+    + (g.length ? '<div class="post-historico">' + g.map(x =>
+        '<details class="mais"><summary>' + esc(x.nome) + ' · ' + x.posts.length + (x.posts.length === 1 ? ' post' : ' posts')
+        + ' · último a ' + esc(dataPt(x.ultimo)) + '</summary><ul class="lista-simples">'
+        + x.posts.map(p => '<li><button type="button" class="ligacao" data-acao="post-abrir" data-item="' + esc(p.id) + '">'
+            + esc(dataPt(p.data)) + '</button> · ' + esc(p.redes.map(r => REDES[r].nome).join(", "))
+            + (p.imagens > 1 ? ' · ' + p.imagens + ' imagens' : '') + '</li>').join("")
+        + '</ul></details>').join("") + '</div>'
+      : '<p class="sub">Ainda não saiu nenhum post marcado na app.</p>');
+}
+
 function seccao(titulo, lista, m, vazio){
   return '<h2 class="hoje-grupo">' + esc(titulo) + (lista.length ? ' · ' + lista.length : '') + '</h2>'
     + (lista.length ? '<ul class="posts">' + lista.map(p => cartao(p, m)).join("") + '</ul>'
@@ -170,14 +186,16 @@ function escolhida(e, imgs, m){
    do Verney): aparecia aberta em todos os posts novos e parecia que já
    estavam no post (Diogo, 2026-12-22). Aí fica dobrada, salvo se uma delas
    estiver escolhida. */
-function galeria(e, imgs){
+function galeria(e, imgs, posts){
+  const saiu = imagensJaSaidas(posts, e.id);
   const grelha = '<p class="sub">Carregue numa imagem para a juntar ao post; outra vez para a tirar.</p>'
           + '<div class="post-galeria">' + imgs.map(i => {
             const pos = imagensDoPost(e).findIndex(x => x.id === i.id);
             return '<button type="button" class="post-escolha' + (pos >= 0 ? ' escolhida' : '') + '"'
               + ' data-acao="post-escolher-imagem" data-item="' + esc(i.id) + '" aria-pressed="'
               + (pos >= 0 ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
-              + imagem(i.thumb, i.name) + (pos >= 0 ? '<span class="post-ordem">' + (pos + 1) + '</span>' : '') + '</button>';
+              + imagem(i.thumb, i.name) + (pos >= 0 ? '<span class="post-ordem">' + (pos + 1) + '</span>' : '')
+              + (saiu[i.id] ? '<span class="post-saiu">saiu a ' + esc(dataPt(saiu[i.id])) + '</span>' : '') + '</button>';
           }).join("") + '</div>';
   if(e.projectRef) return grelha;
   const aberta = imgs.some(i => imagensDoPost(e).some(x => x.id === i.id));
@@ -212,7 +230,7 @@ function editor(m){
     + '<input type="date" id="post-data" value="' + esc(String(e.plannedAt || "").slice(0, 10)) + '">'
     + '<label>Imagens</label>'
     + escolhida(e, imgs, m)
-    + (imgs.length ? galeria(e, imgs) : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
+    + (imgs.length ? galeria(e, imgs, m.posts) : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
     + '<label for="post-ficheiro">Ou enviar outra imagem</label>'
     + '<input type="file" id="post-ficheiro" accept="image/*" data-campo="post-ficheiro">'
     + '<label for="post-frase">Uma frase em inglês (entra em todas as redes)</label>'
@@ -255,6 +273,6 @@ export function render(m){
   h += seccao("Para aprovar por si", s.aprovar, m, "Nada à espera da sua aprovação.");
   h += seccao("Aprovados — por publicar", s.publicar, m, "Nenhum aprovado por publicar.");
   h += seccao("Em preparação", s.meus, m, "Nenhum post em preparação.");
-  if(s.feitos.length) h += seccao("Publicados", s.feitos, m, "");
+  h += historico(m.posts);
   return h;
 }

@@ -524,3 +524,10 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .post-escolhidas .post-escolhida b{font-size:.82rem; font-weight:500; letter-spacing:0; text-transform:none; overflow-wrap:anywhere; color:var(--tinta);}
 .post-escolhidas .acoes{display:flex; flex-wrap:nowrap; gap:6px; margin-top:6px;}
 .post-escolhidas .acoes .acao{flex:0 0 auto; width:auto; min-width:40px; min-height:34px; padding:4px 12px;}
+
+/* o que já saiu, por projeto, e a marca na galeria das imagens já usadas */
+.post-historico .lista-simples{list-style:none; margin:6px 0 10px; padding:0;}
+.post-historico .lista-simples li{padding:4px 0; border-bottom:1px solid var(--linha, rgba(0,0,0,.08)); font-size:.9rem;}
+.post-historico .ligacao{background:none; border:0; padding:0; font:inherit; color:var(--tinta); text-decoration:underline; cursor:pointer;}
+.post-saiu{position:absolute; left:6px; right:6px; bottom:6px; padding:2px 4px; background:var(--papel); color:var(--tinta);
+  font-size:11px; text-align:center; opacity:.92;}

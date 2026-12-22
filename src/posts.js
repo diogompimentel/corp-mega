@@ -381,3 +381,43 @@ export function zipGuardado(ficheiros){
   v.setUint32(pos + 12, pos - centro, true); v.setUint32(pos + 16, centro, true);
   return out;
 }
+
+/* O que já saiu, por projeto (Diogo, 2026-12-22): para equilibrar os
+   projetos e não repetir imagens. Conta um post publicado e também o que já
+   saiu só nalgumas redes. A data é a da primeira rede em que saiu; sem
+   registo por rede, a da publicação, ou a marcada. */
+function saidas(p){
+  const pub = p.published || {};
+  const redes = Object.keys(pub).filter(r => pub[r]);
+  if(!redes.length && p.status !== "publicado") return null;
+  const datas = redes.map(r => String((pub[r] && pub[r].at) || pub[r] || "")).filter(d => /^\d{4}-/.test(d)).sort();
+  return {redes:redes.length ? redesDe(p.brand).filter(r => redes.indexOf(r) >= 0) : redesDe(p.brand),
+          data:String(datas[0] || p.publishedAt || p.plannedAt || "").slice(0, 10)};
+}
+export function historicoPorProjeto(posts){
+  const grupos = {};
+  (posts || []).forEach(p => {
+    const s = saidas(p);
+    if(!s) return;
+    const chave = p.projectRef || ("assunto:" + (p.projectName || "sem assunto"));
+    const g = grupos[chave] || (grupos[chave] = {ref:p.projectRef || "", nome:p.projectName || p.projectRef || "Sem assunto", posts:[]});
+    g.posts.push({id:p.id, data:s.data, redes:s.redes, imagens:imagensDoPost(p).length});
+  });
+  return Object.values(grupos).map(g => {
+    g.posts.sort((a, b) => b.data.localeCompare(a.data));
+    g.ultimo = g.posts[0].data;
+    return g;
+  }).sort((a, b) => b.ultimo.localeCompare(a.ultimo) || a.nome.localeCompare(b.nome));
+}
+/* As imagens que já saíram noutro post, com a data mais recente: a galeria
+   marca-as, para não se repetir sem dar por isso. */
+export function imagensJaSaidas(posts, excetoId){
+  const out = {};
+  (posts || []).forEach(p => {
+    if(p.id === excetoId) return;
+    const s = saidas(p);
+    if(!s) return;
+    imagensDoPost(p).forEach(i => { if(!out[i.id] || out[i.id] < s.data) out[i.id] = s.data; });
+  });
+  return out;
+}
