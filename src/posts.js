@@ -321,3 +321,63 @@ export function porSeccao(posts, eu){
   s.feitos = s.feitos.slice(0, 10);
   return s;
 }
+
+/* «Descarregar todas»: as imagens do post num zip, numeradas pela ordem do
+   carrossel (Diogo, 2026-12-22). JPEG e PNG já vêm comprimidos, por isso o
+   zip só as guarda, sem comprimir outra vez: é mais simples e não fica
+   maior. */
+export function nomesParaZip(imagens){
+  const usados = {};
+  return imagens.map((i, n) => {
+    const base = String(i.name || "imagem.jpg").replace(/[\\/:*?"<>|]+/g, "-");
+    let nome = String(n + 1).padStart(2, "0") + " " + base;
+    while(usados[nome]) nome = nome.replace(/(\.[^.]+)?$/, "-" + (usados[nome]++) + "$1");
+    usados[nome] = 1;
+    return nome;
+  });
+}
+export function nomeDoZip(post, nomeDoProjeto){
+  const t = String(nomeDoProjeto || post.projectName || "post").replace(/^\d+\.\s*/, "")
+    .replace(/[\\/:*?"<>|]+/g, "-").trim();
+  return (t || "post") + " " + String(post.plannedAt || "").slice(0, 10) + ".zip";
+}
+let TABELA = null;
+function crc32(b){
+  if(!TABELA){
+    TABELA = new Uint32Array(256);
+    for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; TABELA[n] = c >>> 0; }
+  }
+  let c = 0xFFFFFFFF;
+  for(let i = 0; i < b.length; i++) c = TABELA[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+export function zipGuardado(ficheiros){
+  const enc = new TextEncoder();
+  const partes = ficheiros.map(f => ({nome:enc.encode(f.nome), dados:f.dados, crc:crc32(f.dados)}));
+  const total = partes.reduce((s, p) => s + 30 + 46 + 2 * p.nome.length + p.dados.length, 22);
+  const out = new Uint8Array(total), v = new DataView(out.buffer);
+  let pos = 0;
+  const inicio = [];
+  /* bit 11: nomes em UTF-8, para os acentos chegarem certos */
+  partes.forEach(p => {
+    inicio.push(pos);
+    v.setUint32(pos, 0x04034b50, true); v.setUint16(pos + 4, 20, true); v.setUint16(pos + 6, 0x0800, true);
+    v.setUint16(pos + 8, 0, true); v.setUint32(pos + 10, 0, true);
+    v.setUint32(pos + 14, p.crc, true); v.setUint32(pos + 18, p.dados.length, true); v.setUint32(pos + 22, p.dados.length, true);
+    v.setUint16(pos + 26, p.nome.length, true); v.setUint16(pos + 28, 0, true);
+    out.set(p.nome, pos + 30); pos += 30 + p.nome.length;
+    out.set(p.dados, pos); pos += p.dados.length;
+  });
+  const centro = pos;
+  partes.forEach((p, i) => {
+    v.setUint32(pos, 0x02014b50, true); v.setUint16(pos + 4, 20, true); v.setUint16(pos + 6, 20, true);
+    v.setUint16(pos + 8, 0x0800, true); v.setUint16(pos + 10, 0, true); v.setUint32(pos + 12, 0, true);
+    v.setUint32(pos + 16, p.crc, true); v.setUint32(pos + 20, p.dados.length, true); v.setUint32(pos + 24, p.dados.length, true);
+    v.setUint16(pos + 28, p.nome.length, true);
+    v.setUint32(pos + 42, inicio[i], true);
+    out.set(p.nome, pos + 46); pos += 46 + p.nome.length;
+  });
+  v.setUint32(pos, 0x06054b50, true); v.setUint16(pos + 8, partes.length, true); v.setUint16(pos + 10, partes.length, true);
+  v.setUint32(pos + 12, pos - centro, true); v.setUint32(pos + 16, centro, true);
+  return out;
+}

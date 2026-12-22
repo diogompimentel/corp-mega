@@ -358,6 +358,7 @@ async function executar(acao, dados){
       lerEditor(); estado.postEditando = escreverTextos(estado.postEditando); return pintar();
     }
     if(acao === "descarregar-imagem-post") return descarregarImagemPost(dados.item, dados.rede);
+    if(acao === "descarregar-todas-post") return descarregarTodasPost(dados.item);
     if(acao.indexOf("post-") === 0) return mudarPost(dados.item, acao.slice(5));
   }catch(e){
     estado.erro = e.message || String(e);
@@ -868,6 +869,28 @@ async function copiarTextoPost(id, rede){
   if(!p) return;
   try{ await navigator.clipboard.writeText(POSTS.textoDaRede(p, rede || "instagram")); estado.postsMensagem = {ok:true, texto:"Texto do " + POSTS.REDES[rede || "instagram"].nome + " copiado."}; }
   catch(e){ estado.postsMensagem = {ok:false, texto:"Não consegui copiar: selecione o texto à mão."}; }
+  pintar();
+}
+async function descarregarTodasPost(id){
+  const p = porIdDoPost(id);
+  const imgs = POSTS.imagensDoPost(p);
+  if(!imgs.length) return;
+  estado.postsMensagem = {ok:true, texto:"A juntar " + imgs.length + " imagens…"}; pintar();
+  try{
+    const dados = [];
+    for(const i of imgs)           // uma de cada vez: no telemóvel, poupa a memória
+      dados.push(new Uint8Array(await graphAtual.lerBinario("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(i.id) + "/content")));
+    const nomes = POSTS.nomesParaZip(imgs);
+    const zip = POSTS.zipGuardado(nomes.map((nome, n) => ({nome, dados:dados[n]})));
+    const url = URL.createObjectURL(new Blob([zip], {type:"application/zip"}));
+    const a = document.createElement("a");
+    a.href = url; a.download = POSTS.nomeDoZip(p, p.projectRef ? nomeDoProjeto(p.projectRef) : p.projectName);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    estado.postsMensagem = {ok:true, texto:imgs.length + " imagens descarregadas, pela ordem do post."};
+  }catch(e){
+    estado.postsMensagem = {ok:false, texto:"Não consegui juntar as imagens: " + (e.message || e) + ". Descarregue-as uma a uma."};
+  }
   pintar();
 }
 async function descarregarImagemPost(id, qual){

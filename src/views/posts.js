@@ -123,7 +123,9 @@ function cartao(p, m, detalhe){
           + imagensDoPost(p).map(i => imagem((m.miniaturas || {})[i.id], i.name)).join("") + '</div>' : '')
     + (p.status === "aprovado" && p.imageId
         ? '<div class="acoes">' + imagensDoPost(p).map((i, n, l) => '<button type="button" class="acao" data-acao="descarregar-imagem-post" data-item="'
-            + esc(p.id) + '" data-rede="' + n + '">Descarregar imagem' + (l.length > 1 ? ' ' + (n + 1) : '') + '</button>').join("") + '</div>' : '')
+            + esc(p.id) + '" data-rede="' + n + '">Descarregar imagem' + (l.length > 1 ? ' ' + (n + 1) : '') + '</button>').join("")
+          + (imagensDoPost(p).length > 1 ? '<button type="button" class="acao acao-forte" data-acao="descarregar-todas-post" data-item="'
+              + esc(p.id) + '"' + (m.aGravar ? ' disabled' : '') + '>Descarregar todas (zip)</button>' : '') + '</div>' : '')
     + (acoes.length ? '<div class="acoes">' + acoes.filter(a => a !== "publicar").map(a =>
         '<button type="button" class="acao' + BOTAO[a][1] + '" data-acao="post-' + a + '" data-item="'
         + esc(p.id) + '"' + (m.aGravar ? ' disabled' : '') + '>' + esc(BOTAO[a][0]) + '</button>').join("") + '</div>' : '')
