@@ -92,10 +92,14 @@ function redes(p, m, detalhe){
     return '<details class="mais"' + (n === 0 && (detalhe || lista.length === 1) || (p.status === "aprovado" && !feito && r === lista.filter(x => !saiu[x])[0]) ? ' open' : '') + '>'
       + '<summary>' + esc(REDES[r].nome) + (feito ? ' · publicado' : (texto.trim() ? '' : ' · sem texto')) + '</summary>'
       + '<pre class="post-texto">' + esc(texto) + '</pre>'
+      /* «Copiar texto» em qualquer estado, para levar o texto para onde for
+         preciso (Diogo, 2026-12-22); abrir a rede e marcar só depois de
+         aprovado */
       + (p.status === "aprovado" && !feito
           ? '<div class="acoes">' + bot("copiar-texto-post", "Copiar texto")
             + '<a class="acao" href="' + REDES[r].abrir + '" target="_blank" rel="noopener">Abrir ' + esc(REDES[r].nome) + '</a>'
-            + bot("publicar-rede", "Já publiquei", true) + '</div>' : '')
+            + bot("publicar-rede", "Já publiquei", true) + '</div>'
+          : texto.trim() ? '<div class="acoes">' + bot("copiar-texto-post", "Copiar texto") + '</div>' : '')
       + '</details>';
   }).join("");
 }
@@ -159,6 +163,27 @@ function escolhida(e, imgs, m){
     }).join("") + '</ol>';
 }
 
+/* A galeria. Num post sem projeto ela é a pasta «Sem projeto», onde ficam
+   as imagens enviadas antes de se escolher o projeto (a do Natal, uma planta
+   do Verney): aparecia aberta em todos os posts novos e parecia que já
+   estavam no post (Diogo, 2026-12-22). Aí fica dobrada, salvo se uma delas
+   estiver escolhida. */
+function galeria(e, imgs){
+  const grelha = '<p class="sub">Carregue numa imagem para a juntar ao post; outra vez para a tirar.</p>'
+          + '<div class="post-galeria">' + imgs.map(i => {
+            const pos = imagensDoPost(e).findIndex(x => x.id === i.id);
+            return '<button type="button" class="post-escolha' + (pos >= 0 ? ' escolhida' : '') + '"'
+              + ' data-acao="post-escolher-imagem" data-item="' + esc(i.id) + '" aria-pressed="'
+              + (pos >= 0 ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
+              + imagem(i.thumb, i.name) + (pos >= 0 ? '<span class="post-ordem">' + (pos + 1) + '</span>' : '') + '</button>';
+          }).join("") + '</div>';
+  if(e.projectRef) return grelha;
+  const aberta = imgs.some(i => imagensDoPost(e).some(x => x.id === i.id));
+  return '<details class="post-sem-projeto"' + (aberta ? ' open' : '') + '><summary>Imagens já enviadas sem projeto ('
+    + imgs.length + ')</summary>' + grelha + '</details>'
+    + (aberta ? '' : '<p class="sub">Escolha o projeto para ver as imagens dele, ou envie uma.</p>');
+}
+
 function editor(m){
   const e = m.editando;
   const imgs = e.imagensDoProjeto || [];
@@ -185,16 +210,7 @@ function editor(m){
     + '<input type="date" id="post-data" value="' + esc(String(e.plannedAt || "").slice(0, 10)) + '">'
     + '<label>Imagens</label>'
     + escolhida(e, imgs, m)
-    + (imgs.length
-        ? '<p class="sub">Carregue numa imagem para a juntar ao post; outra vez para a tirar.</p>'
-          + '<div class="post-galeria">' + imgs.map(i => {
-            const pos = imagensDoPost(e).findIndex(x => x.id === i.id);
-            return '<button type="button" class="post-escolha' + (pos >= 0 ? ' escolhida' : '') + '"'
-              + ' data-acao="post-escolher-imagem" data-item="' + esc(i.id) + '" aria-pressed="'
-              + (pos >= 0 ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
-              + imagem(i.thumb, i.name) + (pos >= 0 ? '<span class="post-ordem">' + (pos + 1) + '</span>' : '') + '</button>';
-          }).join("") + '</div>'
-        : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
+    + (imgs.length ? galeria(e, imgs) : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
     + '<label for="post-ficheiro">Ou enviar outra imagem</label>'
     + '<input type="file" id="post-ficheiro" accept="image/*" data-campo="post-ficheiro">'
     + '<label for="post-frase">Uma frase em inglês (entra em todas as redes)</label>'

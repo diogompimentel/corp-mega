@@ -866,7 +866,7 @@ function publicarRede(id, rede){
 async function copiarTextoPost(id, rede){
   const p = porIdDoPost(id);
   if(!p) return;
-  try{ await navigator.clipboard.writeText(POSTS.textoDaRede(p, rede || "instagram")); estado.postsMensagem = {ok:true, texto:"Texto copiado."}; }
+  try{ await navigator.clipboard.writeText(POSTS.textoDaRede(p, rede || "instagram")); estado.postsMensagem = {ok:true, texto:"Texto do " + POSTS.REDES[rede || "instagram"].nome + " copiado."}; }
   catch(e){ estado.postsMensagem = {ok:false, texto:"Não consegui copiar: selecione o texto à mão."}; }
   pintar();
 }
