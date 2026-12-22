@@ -314,6 +314,7 @@ async function executar(acao, dados){
     if(acao === "nova-tarefa") return novaTarefa(dados.projeto);
     if(acao === "nova-nota") return novaNota(dados.projeto);
     if(acao === "mudar-estado") return mudarEstado(dados.projeto);
+    if(acao === "mudar-fase") return mudarFase(dados.projeto);
     if(acao === "login") return auth.login();
     if(acao === "logout") return auth.logout();
     if(acao === "sincronizar") return sincronizar();
@@ -476,6 +477,36 @@ async function mudarEstado(projectId){
          quinze minutos e ninguém dava por isso. Agora vai por comando, e o
          agente escreve-o no ficheiro do projeto. */
       await mandarAoProjeto("project.state", p, novo);
+      pintar();
+    });
+}
+
+/* A fase escolhida à mão (Diogo, 2026-12-22). A das pastas atrasa-se: o
+   Beato aparecia em execução já pronto para obra. A escada é a do núcleo
+   (nucleo/fases.js); o Mac escreve-a no processo com «NUC.definirFase», e a
+   fase escrita passa à frente da que as pastas dizem. */
+const FASES_DA_MARCA = {
+  corp:[["estudo-previo", "Estudo prévio"], ["pip", "PIP"], ["licenciamento", "Licenciamento"],
+        ["execucao", "Projeto de execução"], ["assistencia-tecnica", "Assistência técnica"]],
+  opere:[["consulta", "Consulta"], ["adjudicado", "Adjudicado"], ["producao", "Produção"],
+         ["entregue-concluido", "Entregue / Concluído"]]
+};
+async function mudarFase(projectId){
+  const p = projetoPorId(projectId);
+  if(!p) return;
+  const fases = FASES_DA_MARCA[p.brand === "opere" ? "opere" : "corp"];
+  folha("Fase",
+    '<label for="f">Em que fase está</label><select id="f" data-valor>'
+    + (fases.some(f => f[0] === p.phase) ? '' : '<option value="" selected>por saber</option>')
+    + fases.map(f => '<option value="' + f[0] + '"' + (f[0] === p.phase ? " selected" : "")
+        + '>' + f[1] + '</option>').join("") + '</select>'
+    + '<p class="sub">Fica escrita no processo do projeto e passa à frente da que as pastas dizem.</p>',
+    async nova => {
+      if(!nova || nova === p.phase) return;
+      p.phase = nova; p.phaseLabel = null;
+      p.pendente = true;
+      await store.put("projects", p);
+      await mandarAoProjeto("project.phase", p, nova);
       pintar();
     });
 }

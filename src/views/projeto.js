@@ -196,6 +196,8 @@ export function render(modelo){
     + ' data-projeto="' + esc(p.id) + '">Nota/decisão</button>'
     + '<button type="button" class="acao" data-acao="mudar-estado"'
     + ' data-projeto="' + esc(p.id) + '">Estado</button>'
+    + '<button type="button" class="acao" data-acao="mudar-fase"'
+    + ' data-projeto="' + esc(p.id) + '">Fase</button>'
     + '</div>'
 
     + (modelo.tarefas && modelo.tarefas.length
