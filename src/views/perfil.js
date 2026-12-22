@@ -28,6 +28,24 @@ function ateQueDia(f, frescura){
   return " · dados até " + info.sourceThrough;
 }
 
+/* O que já está no Data Hub mas ainda não chegou aos processos: aplica-o o
+   Mac, de 15 em 15 minutos, e só quando está ligado. Sem hora do Mac, não
+   se inventa uma. */
+export function esperaDoMac(comandos, mac, agora){
+  const n = (comandos || []).length;
+  if(!n) return null;
+  const quando = mac && mac.at ? Date.parse(mac.at) : NaN;
+  let frase = n + " alteração(ões) já no Data Hub, à espera do Mac para chegar aos processos.";
+  if(isNaN(quando)) return frase + " Ainda não há registo de o Mac ter corrido.";
+  const d = new Date(quando);
+  const dois = x => String(x).padStart(2, "0");
+  frase += " O Mac correu pela última vez às " + dois(d.getHours()) + ":" + dois(d.getMinutes())
+         + " de " + dois(d.getDate()) + "-" + dois(d.getMonth() + 1) + ".";
+  const horas = (Date.parse(agora || new Date().toISOString()) - quando) / 3600000;
+  if(horas >= 1) frase += " Pode estar desligado.";
+  return frase;
+}
+
 export function render(modelo){
   modelo = modelo || {};
   const u = modelo.utilizador || null;
@@ -75,6 +93,8 @@ export function render(modelo){
     + (pendentes
         ? '<p class="meta">' + pendentes + ' ação(ões) por enviar'
           + (modelo.paradaHa >= 24 ? ', a mais antiga há ' + Math.floor(modelo.paradaHa / 24) + ' dia(s)' : '') + '.</p>' : '')
+    + (esperaDoMac(modelo.comandos, modelo.mac)
+        ? '<p class="meta">' + esc(esperaDoMac(modelo.comandos, modelo.mac)) + '</p>' : '')
     + ((modelo.falhadas || []).length
         ? '<p class="erro">' + modelo.falhadas.length + ' ação(ões) não seguiram: o Data Hub recusou-as. '
           + 'Ficam guardadas neste aparelho.</p><ul class="lista-simples">'

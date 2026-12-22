@@ -162,8 +162,18 @@ export async function carregarCarteira(hub){
   carteira.billing = comDinheiro.faturacao || [];
   carteira.semFinanceiro = comDinheiro.semAcesso;
 
+  /* Os comandos que ainda não chegaram aos processos: vão-se aplicar no Mac,
+     e o telemóvel diz que estão à espera dele. */
+  const comandos = hub.list("Commands").then(itens => {
+    carteira.comandos = (itens || []).filter(c => (c.Status || c.status) === "pending").map(c => {
+      let carga = {};
+      try{ carga = JSON.parse(c.Payload || "{}"); }catch(e){}
+      return {id:c.EntityId || c.id, tipo:c.Type, criadoEm:c.CreatedAt, pasta:carga.folderRef || null, quem:carga.quem || null};
+    });
+  }).catch(() => { carteira.comandos = null; });
+
   /* ao mesmo tempo: uma a seguir à outra eram oito segundos à espera */
-  await Promise.all(LISTAS.map(async nome => {
+  await Promise.all([comandos].concat(LISTAS.map(async nome => {
     if(nome === "Projects") return;
     try{
       const itens = (await hub.list(nome)) || [];
@@ -178,7 +188,7 @@ export async function carregarCarteira(hub){
     }catch(e){
       carteira.fontesEmFalta.push(nome);
     }
-  }));
+  })));
 
   /* A saúde das fontes é publicada pelo Sync Agent; o telemóvel lê-a, não a
      recalcula — não tem como saber se o Moloni foi lido no Mac. */
@@ -197,6 +207,12 @@ export async function carregarCarteira(hub){
   if(frescura){
     try{ carteira.frescura = JSON.parse(frescura.Value || frescura.value || "{}"); }
     catch(e){ carteira.frescura = {}; }
+  }
+  /* A última passagem do Mac, que é quem aplica os comandos. */
+  const mac = (carteira.meta || []).filter(m => (m.Key || m.key) === "mac")[0];
+  if(mac){
+    try{ carteira.mac = JSON.parse(mac.Value || mac.value || "{}"); }
+    catch(e){ carteira.mac = null; }
   }
   /* O que já não existe na origem continua na List: escondia-se atrás de um
      projeto repetido ou de uma colaboração que já é de um projeto. Sem esta

@@ -201,6 +201,7 @@ function pintar(){
                        lastSync:estado.lastSync,
                        pendentes:estado.pendentes, conflitos:estado.conflitos,
                        falhadas:estado.falhadas, paradaHa:estado.paradaHa,
+                       comandos:estado.comandos, mac:estado.mac,
                        fontes:estado.fontes, fontesEmFalta:estado.fontesEmFalta,
                        frescura:estado.frescura || {},
                        financeiro:estado.financeiro});
@@ -234,6 +235,7 @@ function marcarNavegacao(rota){
       : estado.stale ? (navigator.onLine ? ["offline", "não atualizou"] : ["offline", "sem rede"])
       : (estado.falhadas || []).length ? ["erro", estado.falhadas.length + " não seguiram"]
       : estado.paradaHa >= 24 ? ["erro", "por enviar há " + Math.floor(estado.paradaHa / 24) + " dia(s)"]
+      : !estado.pendentes && (estado.comandos || []).length ? ["a-sincronizar", "à espera do Mac"]
       : [estado.sync, estado.pendentes ? estado.pendentes + " por enviar" : ""];
     s.setAttribute("data-estado", dito[0]);
     s.textContent = dito[1];
@@ -1035,6 +1037,8 @@ async function sincronizar(){
   /* com rede e sem resposta, tenta-se outra vez sozinho */
   if(b.stale && hub && navigator.onLine) tentarDeNovo = setTimeout(sincronizar, 60000);
   if(b.fontes) estado.fontes = b.fontes;
+  /* Sem leitura (b.stale), fica o que se sabia: não se inventa um Mac parado. */
+  if(!b.stale){ estado.comandos = b.comandos || []; estado.mac = b.mac || null; }
   /* Até que dia vai cada fonte. Vem publicado pelo Sync Agent: o telemóvel
      não leu o SAF-T e não tem como o datar por conta própria. */
   if(b.frescura !== undefined) estado.frescura = b.frescura || {};
