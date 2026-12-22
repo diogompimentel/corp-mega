@@ -540,7 +540,9 @@ async function definirProximaAcao(projectId){
    nomes seria decidir uma identidade por parecença. */
 async function mandarAoProjeto(tipo, p, valor, extra){
   const id = uuid();
-  const carga = Object.assign({folderRef:p.folderRef, valor:valor,
+  /* A marca diz ao Mac em que raiz procurar a pasta: os trabalhos da OPERE
+     não estão em «02. Projetos». */
+  const carga = Object.assign({folderRef:p.folderRef, brand:p.brand || null, valor:valor,
                                quem:(estado.utilizador || {}).upn || null,
                                quando:new Date().toISOString()}, extra || {});
   await sync.mutate({type:tipo, entity:"Commands", id, projectId:p.id,
