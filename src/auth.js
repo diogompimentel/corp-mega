@@ -91,5 +91,18 @@ export async function autorizar(hub, upn){
     return {permitido:false, razao:"esta conta está inativa"};
   /* O registo inteiro viaja: é dele que sai o que a pessoa pode ver, e
      lê-lo duas vezes daria duas respostas possíveis à mesma pergunta. */
-  return {permitido:true, papel:meu.Role || meu.papel || "Utilizador", registo:meu};
+  return {permitido:true, papel:meu.Role || meu.papel || "Utilizador", registo:meu,
+          pessoas:nomesDasPessoas(users)};
+}
+
+/* Quem é quem, pela List «Users»: a conta («diogompimentel@…») não é o nome
+   de ninguém. Um «Title» que é ele próprio um endereço não serve de nome. */
+export function nomesDasPessoas(users){
+  const mapa = {};
+  (users || []).forEach(u => {
+    const upn = String(u.UserPrincipalName || u.upn || "").toLowerCase();
+    const nome = String(u.Title || u.nome || "").trim();
+    if(upn && nome && nome.indexOf("@") < 0) mapa[upn] = nome;
+  });
+  return mapa;
 }

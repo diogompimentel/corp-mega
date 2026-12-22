@@ -1534,6 +1534,1024 @@ NUC.hojePorProjeto = function(fila, projetos){
 })();
 
 
+/* ---- nucleo/fases.js ---- */
+/* =======================================================================
+   AS FASES DO TRABALHO — ONDE É QUE ISTO ESTÁ
+
+   A app sabe dizer o que está errado num processo e quanto tempo levou.
+   Não sabia dizer a coisa que se pergunta primeiro: em que ponto do
+   trabalho é que ele está. Sem isso, os outros números não se lêem — 180
+   horas num estudo prévio é um problema, 180 horas num projeto de
+   execução é normal, e o mesmo número não distingue os dois casos.
+
+   Duas coisas que se confundem e aqui não se misturam:
+
+     FASE     um pedaço do trabalho do atelier — estudo prévio, projeto
+              de execução. É nossa, e é por ela que se factura.
+     ETAPA    um prazo do procedimento na câmara — saneamento, decisão,
+              alvará. É de «gestao.js», corre no calendário e não depende
+              de nós.
+
+   As duas linhas da casa têm ciclos diferentes e não se comparam: a CORP
+   faz projeto de arquitetura, a OPERE faz imagens para outros ateliers e
+   o seu trabalho vai de orçamento a imagens finais. O projeto declara a
+   linha e herda o ciclo.
+
+   A fase deduz-se do que já existe — documentos gerados, versões
+   submetidas, entrada na câmara — e quem a escrever à mão manda sobre a
+   dedução, como em todo o resto do núcleo. Não havendo evidência
+   nenhuma, a fase é «desconhecida»: não saber não é estar no princípio.
+
+   Limite que se declara em vez de se disfarçar: a evidência que a app tem
+   só chega até ao licenciamento. Projeto de execução e assistência à obra
+   não deixam rasto nenhum nestes dados, e por isso **só existem escritos
+   à mão**. Deduzi-los seria adivinhar.
+   ======================================================================= */
+(function(){
+"use strict";
+
+var NUC = window.NUC || (window.NUC = {});
+
+/* ---------- os dois ciclos ----------------------------------------------
+   As percentagens são a repartição de honorários por fase, e são um ponto
+   de partida — cada projeto pode escrever as suas. Somam 100 em cada
+   linha. As duas primeiras da OPERE valem zero por serem anteriores ao
+   trabalho: aparecem na cronologia, não no dinheiro. */
+NUC.LINHAS = {
+  corp: {
+    chave:"corp", rotulo:"CORP · arquitetura",
+    fases:[
+      {id:"estudo-previo",       rotulo:"Estudo prévio",       percentagem:null},
+      {id:"pip",                 rotulo:"PIP",                 percentagem:null, opcional:true},
+      {id:"licenciamento",       rotulo:"Licenciamento",       percentagem:null},
+      {id:"execucao",            rotulo:"Execução",            percentagem:null},
+      {id:"assistencia-tecnica", rotulo:"Assistência técnica", percentagem:null}
+    ]
+  },
+  opere: {
+    chave:"opere", rotulo:"OPERE · visualização",
+    fases:[
+      {id:"consulta",            rotulo:"Consulta",               percentagem:null},
+      {id:"adjudicado",          rotulo:"Adjudicado",             percentagem:null},
+      {id:"producao",            rotulo:"Produção",               percentagem:null},
+      {id:"entregue-concluido",  rotulo:"Entregue / Concluído",  percentagem:null}
+    ]
+  }
+};
+
+/* ids antigos continuam legíveis sem reescrever ficheiros existentes.
+   «obra» é apenas o antigo nome da assistência técnica. «projeto-base»
+   não é convertido em PIP: são conceitos diferentes e adivinhar seria
+   alterar o sentido de um registo histórico. */
+var FASES_LEGADO_CORP = {
+  "projeto-base": {id:"projeto-base", rotulo:"Projeto base (legado)", percentagem:null, legado:true},
+  "obra": {id:"assistencia-tecnica", rotulo:"Assistência técnica", percentagem:null, legado:true}
+};
+/* O ciclo OPERE antigo descrevia entregáveis internos (Draft 1, Draft 2,
+   Comentários...) e ainda repartia honorários. A gestão passou a precisar
+   de quatro estados de trabalho, independentes dos termos de pagamento.
+   Os ids antigos continuam legíveis, sem reescrever ficheiros existentes. */
+var FASES_LEGADO_OPERE = {
+  "orcamento":"consulta",
+  "proposta":"consulta",
+  "testes":"producao",
+  "draft1":"producao",
+  "draft2":"producao",
+  "comentarios":"producao",
+  "finais":"entregue-concluido"
+};
+function idFaseLegivel(linha, id){
+  var l=flat(linha);
+  if(l === "corp") return id === "obra" ? "assistencia-tecnica" : id;
+  if(l === "opere" && FASES_LEGADO_OPERE[id]) return FASES_LEGADO_OPERE[id];
+  return id;
+}
+
+/* ---------- datas -------------------------------------------------------
+   Uma data aqui é sempre «2026-08-04»: é assim que o HoursTracker as
+   escreve e é a única forma que se pode comparar com «<». Aceita-se
+   também a que o atelier escreve à mão, 04-08-2026. O que não for data
+   não vira data nenhuma. */
+function dia(v){
+  if(v instanceof Date) return isNaN(v.getTime()) ? null : iso(v);
+  var s = String(v == null ? "" : v).trim();
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m) return m[1] + "-" + m[2] + "-" + m[3];
+  m = s.match(/^(\d{2})[-\/](\d{2})[-\/](\d{4})$/);
+  if(m) return m[3] + "-" + m[2] + "-" + m[1];
+  return null;
+}
+function iso(d){
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2)
+       + "-" + ("0" + d.getDate()).slice(-2);
+}
+function hoje(){ return iso(new Date()); }
+function flat(s){
+  return String(s == null ? "" : s).toLowerCase().normalize("NFD")
+    .replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+}
+function cent(v){ return (v === null || v === undefined) ? null : Math.round(v * 100) / 100; }
+
+/* ---------- a linha de negócio ------------------------------------------ */
+NUC.linhaDoProjeto = function(proj){
+  var escrita = proj ? NUC.valor(proj, "procedimento.linha") : null;
+  var k = flat(escrita);
+  if(NUC.LINHAS[k]) return {linha:k, origem:"manual", porque:"escrita no projeto"};
+  /* um procedimento municipal é trabalho de arquitetura: a OPERE não os
+     tem, porque quem submete é o atelier que lhe compra as imagens */
+  if(proj && proj.externos && flat(proj.externos.empresa) === "opere")
+    return {linha:"opere", origem:"deduzida", porque:"o ficheiro pertence à empresa OPERE"};
+  if(proj && NUC.valor(proj, "procedimento.tipo"))
+    return {linha:"corp", origem:"deduzida", porque:"tem procedimento municipal"};
+  return {linha:"corp", origem:"padrao",
+          porque:"sem indicação: assume-se a linha de arquitetura"};
+};
+
+NUC.fasesDaLinha = function(linha){
+  var d = NUC.LINHAS[flat(linha)] || NUC.LINHAS.corp;
+  return d.fases.map(function(f){
+    return {id:f.id, rotulo:f.rotulo, percentagem:f.percentagem, opcional:!!f.opcional};
+  });
+};
+
+/* A repartição padrão da CO.RP fecha os projetos antigos que não têm uma
+   proposta repartida. Não substitui uma percentagem escrita: é fallback e
+   leva a sua origem consigo para o ecrã poder dizer de onde veio. */
+function projetoTemPip(proj){
+  if(!proj) return false;
+  var tipo = flat(NUC.valor(proj, "procedimento.tipo"));
+  if(/\bpip\b|pedido de informacao previa/.test(tipo)) return true;
+  if(NUC.valor(proj, "procedimento.fase") === "pip") return true;
+  if((proj.fases || []).some(function(f){ return f && idFaseLegivel("corp", f.fase) === "pip"; })) return true;
+  var prop = proj.externos && proj.externos.proposta;
+  if(prop && Array.isArray(prop.fases) && prop.fases.length === 5) return true;
+  return (proj.documentos || []).some(function(d){
+    return /\bpip\b|pedido de informacao previa/.test(flat((d && d.chave || "") + " " + (d && d.titulo || "")));
+  });
+}
+NUC.percentagensPadraoCorp = function(proj){
+  return projetoTemPip(proj)
+    ? {"estudo-previo":15,"pip":10,"licenciamento":25,"execucao":40,"assistencia-tecnica":10}
+    : {"estudo-previo":20,"pip":0,"licenciamento":30,"execucao":40,"assistencia-tecnica":10};
+};
+
+/* as fases deste projeto, primeiro com a repartição explícita e, só quando
+   ela falta na CO.RP, com o padrão da casa aprovado para esse ciclo */
+NUC.fasesDoProjeto = function(proj){
+  var l = NUC.linhaDoProjeto(proj);
+  var fases = NUC.fasesDaLinha(l.linha);
+  var suas = proj ? NUC.valor(proj, "custos.percentagensPorFase") : null;
+  var origem = null;
+  if(suas && typeof suas === "object"){
+    var reg = (typeof NUC.ler === "function") ? NUC.ler(proj, "custos.percentagensPorFase") : null;
+    origem = reg && reg.fonte ? reg.fonte : "projeto";
+  }else if(l.linha === "corp"){
+    suas = NUC.percentagensPadraoCorp(proj);
+    origem = "padrão CO.RP";
+  }
+  if(suas && typeof suas === "object")
+    fases.forEach(function(f){
+      var v = suas[f.id];
+      if(typeof v === "number" && isFinite(v)){
+        f.percentagem = v;
+        f.origemPercentagem = origem;
+      }
+    });
+  return fases;
+};
+
+/* O id canónico de uma fase, com os nomes antigos traduzidos.
+
+   «obra» é o nome antigo da assistência técnica, e o Atelier sabe-o. A PWA
+   não — e mostrava «Obra» no mesmo projeto onde o Atelier mostrava
+   «Assistência técnica». Duas apps, o mesmo projeto, duas fases. Guardar o
+   id cru numa projeção que se chama canónica era o defeito: o alias resolve-
+   se uma vez, aqui, e o que viaja já é o nome de agora.
+
+   Uma fase que não se conhece não se inventa: sai como entrou, para ser
+   vista e corrigida em vez de virar outra coisa em silêncio. */
+NUC.idDaFaseCanonica = function(linha, id){
+  if(!id) return null;
+  return idFaseLegivel(linha, id);
+};
+
+NUC.faseDaLinha = function(linha, id){
+  var legivel = idFaseLegivel(linha, id);
+  var f = NUC.fasesDaLinha(linha).filter(function(x){ return x.id === legivel; })[0] || null;
+  if(f) return f;
+  if(flat(linha) === "corp" && FASES_LEGADO_CORP[id])
+    return Object.assign({}, FASES_LEGADO_CORP[id]);
+  return null;
+};
+NUC.rotuloDaFase = function(linha, id){
+  var f = NUC.faseDaLinha(linha, id);
+  return f ? f.rotulo : (id === "desconhecida" ? "fase desconhecida" : String(id || ""));
+};
+
+/* ---------- deduzir a fase ----------------------------------------------
+   Por ordem do que está mais adiantado. Cada resposta traz a evidência que
+   a sustenta, para quem discordar saber do que discorda. */
+NUC.faseDeduzida = function(proj){
+  var nada = {fase:"desconhecida", origem:"deduzida", evidencia:null,
+              porque:"não há peças escritas na pasta nem entrada na câmara"};
+  if(!proj) return nada;
+  var l = NUC.linhaDoProjeto(proj).linha;
+
+  /* a OPERE não deixa rasto nenhum nestes dados: o ciclo dela vive no
+     email e nas imagens, não no processo. Diz-se, em vez de se inventar. */
+  if(l === "opere")
+    return {fase:"desconhecida", origem:"deduzida", evidencia:null,
+            porque:"o ciclo da OPERE não deixa registo na app: a fase escreve-se à mão"};
+
+  var pm = (proj.externos || {}).processoMunicipal || null;
+  var docs = proj.documentos || [];
+  var versoes = [];
+  docs.forEach(function(d){
+    (d.versoes || []).forEach(function(v){ versoes.push({doc:d, v:v}); });
+  });
+
+  /* comunicar a utilização é coisa de obra acabada */
+  var util = versoes.filter(function(x){
+    return x.v.estado === "submetido" && /utiliza/i.test(x.doc.chave + " " + (x.doc.titulo || ""));
+  })[0];
+  if(util)
+    return {fase:"assistencia-tecnica", origem:"deduzida",
+            evidencia:"documento de utilização submetido (" + util.doc.chave + ")",
+            porque:"a utilização comunica-se com a obra concluída"};
+
+  if(pm && pm.entrada)
+    return {fase:"licenciamento", origem:"deduzida",
+            evidencia:"entrada na câmara a " + pm.entrada,
+            porque:"o pedido deu entrada"};
+
+  var submetida = versoes.filter(function(x){ return x.v.estado === "submetido"; })[0];
+  if(submetida)
+    return {fase:"licenciamento", origem:"deduzida",
+            evidencia:"documento submetido (" + submetida.doc.chave + " " + submetida.v.revisao + ")",
+            porque:"há peças entregues"};
+
+  /* Um documento no registo não prova nada: a app gera os onze rascunhos
+     assim que alguém escreve o título, e com isso todos os processos
+     passavam a estar «em licenciamento» — uma dedução que responde sempre
+     o mesmo não é uma dedução. O que conta é a peça que saiu do browser:
+     escrita na pasta, assinada ou submetida. */
+  var sairam = versoes.filter(function(x){
+    return x.v.escritaEm || x.v.assinadoEm || x.v.submetidoEm;
+  });
+  if(sairam.length)
+    return {fase:"licenciamento", origem:"deduzida",
+            evidencia:sairam.length + " peça(s) escritas na pasta",
+            porque:"as peças do pedido estão a ser preparadas"};
+
+  return nada;
+};
+
+/* ---------- escrever a fase ---------------------------------------------
+   Não apaga o que lá estava: acrescenta. A cronologia é o histórico, e é
+   dele que saem as datas por que as horas se repartem. */
+NUC.definirFase = function(proj, id, opts){
+  if(!proj) return {ok:false, razao:"sem-projeto"};
+  opts = opts || {};
+  var l = NUC.linhaDoProjeto(proj).linha;
+  if(!NUC.faseDaLinha(l, id)) return {ok:false, razao:"fase-desconhecida"};
+  if(!(Array.isArray(proj.fases))) proj.fases = [];
+  var desde = dia(opts.desde || opts.em) || hoje();
+  var nova = {
+    fase:id, desde:desde, origem:"manual",
+    porque:opts.porque ? String(opts.porque) : "",
+    por:opts.por ? String(opts.por) : null,
+    em:new Date().toISOString()
+  };
+  /* Escrever a mesma fase outra vez não é entrar nela outra vez: o Pereiro
+     II tinha quatro entradas de «licenciamento» (duas a 24-08, duas a
+     10-09) e o Resumo dizia «desde 10-09» com a nota a falar de 24-08. A
+     entrada na fase é a primeira data; a repetição atualiza o porquê. */
+  var ultima = null;
+  proj.fases.forEach(function(f){ if(f && f.fase) ultima = f; });
+  var jaNesta = ultima && ultima.fase === id;
+  if(jaNesta){
+    if(String(desde) < String(ultima.desde)) ultima.desde = desde;
+    if(nova.porque) ultima.porque = nova.porque;
+    if(nova.por) ultima.por = nova.por;
+    nova = ultima;
+  }else proj.fases.push(nova);
+  NUC.definir(proj, "procedimento.fase", id, {fonte:"manual", estado:"manual", data:nova.desde});
+  if(!jaNesta) NUC.evento(proj, "fase", NUC.rotuloDaFase(l, id) + " desde " + nova.desde, nova.em);
+  return {ok:true, fase:nova};
+};
+
+/* ---------- a cronologia -------------------------------------------------
+   Cada fase escrita vale desde a sua data até à seguinte. A última está
+   aberta. Um `.corp.json` gravado antes disto não tem «fases» nenhumas e
+   não é um erro: é um projeto sobre o qual ninguém escreveu ainda. */
+NUC.cronologiaDeFases = function(proj){
+  var l = NUC.linhaDoProjeto(proj).linha;
+  var lista = (Array.isArray(proj && proj.fases) ? proj.fases : [])
+    .filter(function(f){ return f && f.fase && dia(f.desde); })
+    .map(function(f){
+      var fid = idFaseLegivel(l, f.fase);
+      return {fase:fid, rotulo:NUC.rotuloDaFase(l, f.fase), desde:dia(f.desde),
+              ate:null, origem:f.origem || "manual", porque:f.porque || ""};
+    })
+    .sort(function(a, b){ return a.desde < b.desde ? -1 : (a.desde > b.desde ? 1 : 0); });
+  lista.forEach(function(x, i){ if(lista[i + 1]) x.ate = lista[i + 1].desde; });
+  return lista;
+};
+
+/* a fase de hoje: o que estiver escrito manda; senão, o que se deduz */
+NUC.faseAtual = function(proj){
+  var c = NUC.cronologiaDeFases(proj);
+  if(c.length){
+    var u = c[c.length - 1];
+    return {fase:u.fase, origem:"manual", desde:u.desde, evidencia:null,
+            porque:u.porque || "escrita no projeto"};
+  }
+  return NUC.faseDeduzida(proj);
+};
+
+/* ---------- as horas de cada fase ---------------------------------------
+   A imputação do HoursTracker é ao projeto, não à fase — e não vale a pena
+   pedir a ninguém que a mude. A data resolve: cada dia de trabalho cai na
+   fase que estava a correr nesse dia. O que ficar fora de qualquer
+   intervalo vai para «sem fase», contado e à vista: horas que se escondem
+   numa fase errada valem menos do que horas que se sabe não saber onde
+   pôr. */
+NUC.horasPorFase = function(proj, consolidadas, nome){
+  var c = NUC.cronologiaDeFases(proj);
+  var linhas = (consolidadas || []).filter(function(x){ return x && dia(x.data); });
+  if(nome){
+    var k = flat(nome);
+    linhas = linhas.filter(function(x){ return flat(x.projeto) === k; });
+  }
+  var porFase = {}, semFase = 0, total = 0, recuadas = 0, recuouDe = null;
+  c.forEach(function(x){ porFase[x.fase] = 0; });
+  linhas.forEach(function(x){
+    var d = dia(x.data), h = (typeof x.horas === "number") ? x.horas : 0;
+    total += h;
+    var caiu = null;
+    c.forEach(function(f){
+      if(d >= f.desde && (!f.ate || d < f.ate)) caiu = f.fase;
+    });
+    /* Antes da primeira fase datada não quer dizer «antes de haver
+       trabalho»: quer dizer que ninguém escreveu quando as fases
+       anteriores começaram. Nos dados da casa as primeiras datas são de
+       24-08, 31-08 e 01-09-2026 — as datas em que os registos foram
+       criados — e as horas começam a 16-06: 518 h, 81% do que foi
+       imputado a projetos, caíam num balde chamado «sem fase».
+
+       Contam-se na fase mais antiga que se conhece, e diz-se que foi por
+       falta de histórico. É uma assunção, e por isso viaja com o nome: o
+       painel devolve quantas horas recuaram e desde quando, para o ecrã
+       poder dizê-lo em vez de as apresentar como medidas.
+
+       Decidido com o Diogo a 07-09-2026. */
+    if(caiu === null && c.length && d < c[0].desde){
+      caiu = c[0].fase;
+      recuadas += h;
+      if(!recuouDe || d < recuouDe) recuouDe = d;
+    }
+    if(caiu === null) semFase += h;
+    else porFase[caiu] += h;
+  });
+  Object.keys(porFase).forEach(function(k2){ porFase[k2] = cent(porFase[k2]); });
+  return {porFase:porFase, semFase:cent(semFase), total:cent(total),
+          entradas:linhas.length, comCronologia:c.length > 0,
+          recuadas:cent(recuadas), recuouDe:recuouDe,
+          faseRecuada:(recuadas && c.length) ? c[0].fase : null};
+};
+
+/* ---------- o dinheiro de cada fase --------------------------------------
+   O total acordado reparte-se pelas percentagens, ou usa-se o valor
+   escrito para aquela fase se o houver. O que o Moloni faturou **não se
+   reparte**: é do projeto, e dividi-lo por fases seria inventar
+   contabilidade — a mesma regra que «financeiro.js» já segue. */
+NUC.honorariosPorFase = function(proj){
+  var fases = NUC.fasesDoProjeto(proj);
+  var total = (typeof NUC.honorarios === "function") ? NUC.honorarios(proj) : null;
+  var escritos = proj ? NUC.valor(proj, "custos.honorariosPorFase") : null;
+  /* Uma fase pode não ter honorários próprios por estar dentro de outra: no
+     Rogil o pedido de informação prévia faz parte do licenciamento da
+     proposta, e mostrar «PIP · 0 % · 0 € · 71,6 h · 0 €/h» dizia que aquele
+     trabalho não valeu nada. Quem o diz é o projeto, em
+     «custos.faseIncluidaEm»; a app não o adivinha. */
+  var incluidas = proj ? NUC.valor(proj, "custos.faseIncluidaEm") : null;
+  var somaPct = 0, quantasPct = 0, somaValores = 0, quantosValores = 0, origensPct=[];
+  var linhas = fases.map(function(f){
+    var v = null, origem = null;
+    if(escritos && typeof escritos === "object" && typeof escritos[f.id] === "number") {
+      v = cent(escritos[f.id]); origem = "escrito";
+    } else if(total !== null && typeof f.percentagem === "number" && isFinite(f.percentagem)) {
+      v = cent(total * f.percentagem / 100); origem = "percentagem";
+    }
+    if(typeof f.percentagem === "number" && isFinite(f.percentagem)){
+      somaPct += f.percentagem; quantasPct++;
+      if(f.origemPercentagem && origensPct.indexOf(f.origemPercentagem)<0) origensPct.push(f.origemPercentagem);
+    }
+    if(typeof v === "number"){ somaValores += v; quantosValores++; }
+    var dentroDe = (incluidas && typeof incluidas === "object" && incluidas[f.id]) || null;
+    return {fase:f.id, rotulo:f.rotulo, percentagem:f.percentagem, valor:v, origem:origem,
+            incluidaEm:dentroDe};
+  });
+  var completo = total !== null && quantosValores === fases.length && Math.abs(cent(somaValores) - cent(total)) < 0.01;
+  return {linhas:linhas, total:total, somaPercentagens:quantasPct ? cent(somaPct) : null, completo:completo,
+          /* Havendo mais do que uma origem, dizia-se «null» e o ecrã ficava
+             calado — dois projetos repartidos pelo mesmo padrão, um a dizê-lo
+             e o outro não. Com várias, diz-se a primeira e que há mistura. */
+          origemPercentagens:origensPct.length===1 ? origensPct[0]
+            : (origensPct.length>1 ? (origensPct[0]+" (e outras origens)") : null),
+          avisoPercentagens: quantasPct && Math.abs(somaPct - 100) > 0.001
+            ? ("as percentagens por fase somam " + cent(somaPct) + " %, não 100 %") : null,
+          avisoValores: total !== null && quantosValores && Math.abs(cent(somaValores) - cent(total)) >= 0.01
+            ? ("os honorários por fase somam " + cent(somaValores) + " €, não " + cent(total) + " €") : null};
+};
+/* ---------- o painel -----------------------------------------------------
+   Uma só estrutura com tudo o que o ecrã mostra, para que o ecrã não tenha
+   de fazer contas nenhumas — e para que estas se possam testar sem
+   browser. */
+NUC.painelDoProjeto = function(proj, consolidadas, nome, sabido){
+  if(!proj) return null;
+  var l = NUC.linhaDoProjeto(proj);
+  var fases = NUC.fasesDoProjeto(proj);
+  var atual = NUC.faseAtual(proj);
+  /* Quem chama pode já saber a fase — a situação do Atelier deduz-na da
+     evidência, com um contexto que o ficheiro do projeto não tem. Sem isto,
+     o ecrã dizia «Em assistência técnica» no cabeçalho e «a fase deste
+     projeto não está escrita nem se deduz do que há» uma linha abaixo:
+     afirmava e negava o mesmo facto, porque eram duas contas diferentes.
+     Só se aceita quando o ficheiro não a diz: o que lá está escrito manda. */
+  if(sabido && sabido.fase && (!atual || atual.fase === "desconhecida"))
+    atual = {fase:sabido.fase, porque:sabido.porque || "deduzida da evidência",
+             deduzida:true};
+  var crono = NUC.cronologiaDeFases(proj);
+  var horas = NUC.horasPorFase(proj, consolidadas, nome);
+  var dinheiro = NUC.honorariosPorFase(proj);
+  var iAtual = -1;
+  fases.forEach(function(f, i){ if(f.id === atual.fase) iAtual = i; });
+
+  var porFase = {};
+  crono.forEach(function(x){ porFase[x.fase] = x; });
+
+  var linhas = fases.map(function(f, i){
+    var c = porFase[f.id] || null;
+    var h = horas.porFase[f.id];
+    var d = dinheiro.linhas[i] || {};
+    var eur = d.valor;
+    /* Quando os euros de uma fase estão escritos, a percentagem do padrão
+       deixa de valer: 1.850 de 9.250 são 20 %, e mostrar «15 %» ao lado de
+       «1.850 €» é uma linha a contradizer-se a si própria. */
+    var pc = f.percentagem;
+    if(d.origem === "escrito" && dinheiro.total)
+      pc = cent(eur / dinheiro.total * 100);
+    var estado = (iAtual < 0) ? "desconhecida"
+               : (f.opcional && !c && i < iAtual ? "nao-aplicavel"
+                  : (i < iAtual ? "feita" : (i === iAtual ? "em-curso" : "por-fazer")));
+    return {
+      fase:f.id, rotulo:f.rotulo, percentagem:pc, estado:estado,
+      desde:c ? c.desde : null, ate:c ? c.ate : null,
+      honorarios: (eur === undefined ? null : eur),
+      /* a fase que está dentro de outra não tem honorários nem valor da
+         hora próprios: diz onde está, e o dinheiro conta-se na outra */
+      incluidaEm: d.incluidaEm || null,
+      rotuloIncluidaEm: d.incluidaEm ? NUC.rotuloDaFase(l, d.incluidaEm) : null,
+      horas: (typeof h === "number" ? h : null),
+      valorHora: (d.incluidaEm || typeof eur !== "number" || !h) ? null : cent(eur / h),
+      documentos: documentosDaFase(proj, c),
+      tarefas: tarefasDaFase(proj, c)
+    };
+  });
+
+  /* o que já se ganhou: as fases dadas por feitas, mais a que corre não —
+     uma fase a meio não está paga a meio, e fingir que está seria a
+     primeira mentira útil de que ninguém dá conta */
+  var ganho = null;
+  if(dinheiro.completo){
+    ganho = 0;
+    linhas.forEach(function(x){ if(x.estado === "feita" && typeof x.honorarios === "number") ganho += x.honorarios; });
+    ganho = cent(ganho);
+  }
+
+  var faltam = [];
+  if(atual.fase === "desconhecida") faltam.push("a fase deste projeto não está escrita nem se deduz do que há");
+  if(dinheiro.total === null) faltam.push("os honorários acordados não estão escritos no projeto");
+  if(!horas.comCronologia && horas.total) faltam.push("sem datas de fase, as horas não se repartem");
+  if(dinheiro.avisoPercentagens) faltam.push(dinheiro.avisoPercentagens);
+  if(dinheiro.avisoValores) faltam.push(dinheiro.avisoValores);
+
+  return {
+    linha:l, fases:linhas, atual:atual, cronologia:crono,
+    /* A data em que a cronologia começa. Sem ela, «34,6 h fora de qualquer
+       fase» é um facto sem causa, e quem o lê fica a pensar que o
+       HoursTracker imputou mal. Não imputou: as horas são anteriores à
+       primeira fase que alguém datou, e o que falta é a data das fases que
+       vieram antes. */
+    horas:{total:horas.total, semFase:horas.semFase, comCronologia:horas.comCronologia,
+           primeiraFaseDesde:crono.length ? crono[0].desde : null,
+           recuadas:horas.recuadas, recuouDe:horas.recuouDe,
+           faseRecuada:horas.faseRecuada,
+           rotuloFaseRecuada:horas.faseRecuada ? NUC.rotuloDaFase(l, horas.faseRecuada) : null},
+    honorarios:{total:dinheiro.total, ganho:ganho, origemPercentagens:dinheiro.origemPercentagens,
+                porGanhar:(dinheiro.total !== null && ganho !== null) ? cent(dinheiro.total - ganho) : null},
+    faltam:faltam
+  };
+};
+
+/* os documentos cuja versão saiu dentro do intervalo desta fase: a mesma
+   regra das horas, aplicada às datas que o registo já guarda */
+function documentosDaFase(proj, c){
+  if(!c) return [];
+  var out = [];
+  (proj.documentos || []).forEach(function(d){
+    (d.versoes || []).forEach(function(v){
+      var q = dia(v.submetidoEm || v.assinadoEm || v.escritaEm || v.em);
+      if(!q) return;
+      if(q >= c.desde && (!c.ate || q < c.ate))
+        out.push({chave:d.chave, titulo:d.titulo || "", revisao:v.revisao,
+                  estado:v.estado, em:q});
+    });
+  });
+  return out;
+}
+function tarefasDaFase(proj, c){
+  if(!c) return [];
+  return (proj.tarefas || []).filter(function(t){
+    if(t.estado !== "aberta") return false;
+    var q = dia(t.criadaEm);
+    return q && q >= c.desde && (!c.ate || q < c.ate);
+  }).map(function(t){ return {titulo:t.titulo, area:t.area, prazo:t.prazo}; });
+}
+
+/* ---------- o atelier todo ------------------------------------------------
+   Quantos projetos estão em cada fase. É a leitura que diz se o atelier
+   tem trabalho a entrar ou só trabalho a acabar. */
+NUC.fasesDeProjetos = function(entradas){
+  var por = {}, semFase = 0, total = 0;
+  (entradas || []).forEach(function(e){
+    if(!e || !e.projeto) return;
+    total++;
+    var l = NUC.linhaDoProjeto(e.projeto).linha;
+    var f = NUC.faseAtual(e.projeto);
+    if(f.fase === "desconhecida"){ semFase++; return; }
+    var k = l + "|" + f.fase;
+    if(!por[k]) por[k] = {linha:l, fase:f.fase, rotulo:NUC.rotuloDaFase(l, f.fase), projetos:[]};
+    por[k].projetos.push(NUC.nomeDePasta ? NUC.nomeDePasta(e.pasta).nome : e.pasta);
+  });
+  var linhas = Object.keys(por).map(function(k){ return por[k]; });
+  /* pela ordem do ciclo, não pela contagem: uma lista de fases lê-se do
+     princípio para o fim */
+  linhas.sort(function(a, b){
+    if(a.linha !== b.linha) return a.linha < b.linha ? -1 : 1;
+    var fs = NUC.fasesDaLinha(a.linha).map(function(x){ return x.id; });
+    return fs.indexOf(a.fase) - fs.indexOf(b.fase);
+  });
+  return {linhas:linhas, semFase:semFase, projetos:total};
+};
+
+/* ---------- até onde vai o processo --------------------------------------
+   Uma percentagem só vale se se puder dizer de quê. Esta conta passos que
+   se confirmam no ficheiro do projeto, e nada mais: um campo escrito, os
+   documentos gerados, as assinaturas, a entrega. Não mede trabalho nem
+   tempo — 73 % não quer dizer que falta um quarto do projeto.
+
+   Os obrigatórios são os que impedem de gerar documentos no Licenciamento
+   (ver «obrigatorios» em ux.js), com duas diferenças: o título não conta,
+   porque vem do nome da pasta e estaria sempre feito; e o código de
+   verificação da Ordem fica de fora, porque só é pedido sem plataforma
+   digital, e uma caixa por marcar não diz se há plataforma ou não. */
+var PASSOS_DO_PROCESSO = [
+  {id:"procedimento", grupo:"Triagem",       rotulo:"Procedimento",         caminho:"procedimento.tipo",       obrigatorio:true},
+  {id:"operacao",     grupo:"Triagem",       rotulo:"Tipo de operação",     caminho:"procedimento.operacao",   obrigatorio:true},
+  {id:"uso",          grupo:"Triagem",       rotulo:"Uso pretendido",       caminho:"procedimento.uso",        obrigatorio:true},
+  {id:"requerente",   grupo:"Identificação", rotulo:"Requerente",           caminho:"requerente.nome",         obrigatorio:true},
+  {id:"nif",          grupo:"Identificação", rotulo:"NIF do requerente",    caminho:"requerente.nif",          obrigatorio:false},
+  {id:"tecnico",      grupo:"Identificação", rotulo:"Técnico responsável",  caminho:"tecnicos.autor",          obrigatorio:true},
+  {id:"morada",       grupo:"Local",         rotulo:"Morada",               caminho:"local.morada",            obrigatorio:true},
+  {id:"freguesia",    grupo:"Local",         rotulo:"Freguesia",            caminho:"local.freguesia",         obrigatorio:true},
+  {id:"concelho",     grupo:"Local",         rotulo:"Concelho",             caminho:"local.concelho",          obrigatorio:true},
+  {id:"artigo",       grupo:"Local",         rotulo:"Artigo matricial",     caminho:"predio.artigoMatricial",  obrigatorio:false},
+  {id:"area",         grupo:"Local",         rotulo:"Área da parcela",      caminho:"predio.areaParcela",      obrigatorio:true}
+];
+NUC.andamentoDoProcesso = function(proj, opcoes){
+  if(!proj) return null;
+  opcoes = opcoes || {};
+  var tem = function(caminho){
+    var v = null;
+    try{ v = NUC.valor(proj, caminho); }catch(x){ v = null; }
+    return !(v === null || v === undefined || String(v).trim() === "");
+  };
+  var tipo = tem("procedimento.tipo") ? String(NUC.valor(proj, "procedimento.tipo")) : "";
+  var passos = PASSOS_DO_PROCESSO.map(function(p){
+    return {id:p.id, grupo:p.grupo, rotulo:p.rotulo, feito:tem(p.caminho),
+            /* o PIP do n.º 1 não precisa da área: é a mesma exceção do formulário */
+            obrigatorio:p.obrigatorio && !(p.id === "area" && /^PIP1$/i.test(tipo))};
+  });
+  var entregue = (typeof NUC.processoEntregue === "function") ? NUC.processoEntregue(proj) : null;
+  /* Há processo quando há procedimento escrito, ou entrega registada. Um
+     requerente e um concelho não chegam: a Rua das Quintas saía com «33 % ·
+     próximo passo: Procedimento», e o licenciamento dela nunca passou pela
+     app. Sem processo não há percentagem — nem «0 %», que se leria como
+     atraso. */
+  if(!tipo && !entregue) return null;
+  var docs = proj.documentos || [];
+  var marcadores = (proj.verificacoes || []).some(function(v){
+    return v.regra === "marcadores por preencher" && v.estado !== "cumpre";
+  });
+  var ass = opcoes.assinaturas || null;
+  /* Com o processo na câmara, o que foi entregue vive fora do registo da
+     app: o Rogil tem sete documentos «em trabalho» e entregou as peças
+     dele. Contam como feitos, e diz-se porquê. */
+  var porEntrega = !!entregue;
+  passos.push({id:"documentos", grupo:"Entrega", rotulo:"Documentos gerados", obrigatorio:true,
+               feito:porEntrega || docs.length > 0, porEntrega:porEntrega && !docs.length});
+  passos.push({id:"marcadores", grupo:"Entrega", rotulo:"Documentos sem marcadores por preencher", obrigatorio:true,
+               feito:porEntrega || (docs.length > 0 && !marcadores), porEntrega:porEntrega && (marcadores || !docs.length)});
+  passos.push({id:"assinaturas", grupo:"Entrega", rotulo:"Documentos assinados", obrigatorio:true,
+               feito:porEntrega || !!(ass && ass.total && ass.assinadas >= ass.total), porEntrega:porEntrega});
+  passos.push({id:"entrega", grupo:"Entrega", rotulo:"Entregue na câmara", obrigatorio:true, feito:!!entregue});
+  /* Entregue não é acabado. A decisão não se regista aqui: quando chega, a
+     fase muda — e esta lista deixa de ser a da fase em curso. */
+  passos.push({id:"decisao", grupo:"Entrega", rotulo:"Decisão da câmara", obrigatorio:true, feito:false});
+
+  var feitos = passos.filter(function(p){ return p.feito; }).length;
+  var porFazer = passos.filter(function(p){ return !p.feito; });
+  return {
+    feitos:feitos, total:passos.length, pct:Math.round(feitos / passos.length * 100),
+    /* o próximo é o primeiro obrigatório; só sem nenhum, o primeiro que falte */
+    proximo:porFazer.filter(function(p){ return p.obrigatorio; })[0] || porFazer[0] || null,
+    entregue:!!entregue, passos:passos
+  };
+};
+
+/* ---------- o processo todo ----------------------------------------------
+   Do estudo prévio à assistência técnica. Cada fase pesa o que pesa nos
+   honorários — é a medida que a casa já usa, e está na faixa das fases logo
+   abaixo. As fases feitas contam inteiras; a que corre conta pelos passos
+   confirmados, quando é uma fase de processo na câmara. Nas outras não há
+   passos que se confirmem, e conta zero: dizer «meia execução» seria
+   inventar. Uma fase saltada (opcional, sem registo) sai da conta. */
+var FASES_COM_PASSOS = {pip:1, licenciamento:1};
+NUC.andamentoDoProjeto = function(proj, opcoes){
+  if(!proj) return null;
+  opcoes = opcoes || {};
+  var pn = opcoes.painel || NUC.painelDoProjeto(proj, [], null, opcoes.sabido || null);
+  if(!pn || !pn.fases || !pn.atual || pn.atual.fase === "desconhecida") return null;
+  var fases = pn.fases.filter(function(f){ return f.estado !== "nao-aplicavel"; });
+  if(!fases.length || !fases.some(function(f){ return f.estado === "em-curso"; })) return null;
+  var comPeso = fases.every(function(f){ return typeof f.percentagem === "number"; })
+             && fases.some(function(f){ return f.percentagem > 0; });
+  var peso = function(f){ return comPeso ? f.percentagem : 1; };
+  var total = fases.reduce(function(a, f){ return a + peso(f); }, 0);
+  var atual = fases.filter(function(f){ return f.estado === "em-curso"; })[0];
+  var processo = FASES_COM_PASSOS[atual.fase] ? NUC.andamentoDoProcesso(proj, opcoes) : null;
+  var feito = fases.reduce(function(a, f){ return a + (f.estado === "feita" ? peso(f) : 0); }, 0);
+  if(processo) feito += peso(atual) * processo.feitos / processo.total;
+  var i = fases.indexOf(atual);
+  var acabado = !!opcoes.concluido;
+  return {
+    pct: acabado ? 100 : Math.round(feito / total * 100),
+    concluido: acabado, deduzida: !!pn.atual.deduzida || pn.atual.origem !== "manual",
+    fases: fases, atual: atual, ordem: i + 1, quantas: fases.length,
+    seguinte: fases[i + 1] || null, processo: processo
+  };
+};
+
+})();
+
+
+/* ---- nucleo/estado.js ---- */
+/* =======================================================================
+   EM CURSO, CONCLUÍDO, SUSPENSO — E A DIFERENÇA ENTRE PARAR E ACABAR
+
+   Uma pasta em «02. Projetos» é um projeto adjudicado: estar lá é a prova
+   de que começou. Mas alguns já acabaram, e na plataforma apareciam
+   exactamente como os que estão a começar — mesma linha, mesma cor, mesma
+   lista de coisas por fazer. Um processo fechado com quatro erros por
+   resolver não é trabalho pendente: é história.
+
+   Três estados, e a distinção que interessa:
+
+     em-curso    adjudicado e a andar. É o que se assume, porque a pasta
+                 existir já quer dizer isso.
+     suspenso    parado. Não é o mesmo que acabado, e é o erro fácil:
+                 seis meses sem horas nem mensagens diz que ninguém lhe
+                 tocou, não diz que ficou pronto.
+     concluido   acabou. Só se dá por acabado o que tem prova disso — a
+                 autorização de utilização pedida — ou o que alguém
+                 escrever.
+
+   A regra da casa aplica-se aqui como em tudo: **deduzir propõe, escrever
+   decide**. A proposta traz sempre a evidência de onde saiu, para quem
+   discordar saber do quê.
+   ======================================================================= */
+(function(){
+"use strict";
+
+var NUC = window.NUC || (window.NUC = {});
+
+NUC.ESTADOS_PROJETO = [
+  /* «em-curso» continua aceite porque já existe em ficheiros e nas
+     deduções antigas. A leitura operacional normaliza-o para «ativo» sem
+     reescrever nada. */
+  {id:"ativo",              rotulo:"Ativo"},
+  {id:"aguarda-terceiro",   rotulo:"Aguarda terceiro"},
+  {id:"parado-corp",        rotulo:"Ação CO.RP pendente"},
+  {id:"suspenso",           rotulo:"Suspenso"},
+  {id:"concluido",          rotulo:"Concluído"},
+  {id:"sem-proxima-acao",   rotulo:"Sem próxima ação"},
+  {id:"em-curso",           rotulo:"Em curso", legado:true}
+];
+
+NUC.QUEM_OPERACIONAL = [
+  {id:"corp",             rotulo:"CO.RP"},
+  {id:"cliente",          rotulo:"Cliente"},
+  {id:"camara-entidade",  rotulo:"Câmara / entidade"},
+  {id:"especialidades",   rotulo:"Especialidades"},
+  {id:"empreiteiro",      rotulo:"Empreiteiro"},
+  {id:"outro",            rotulo:"Outro"},
+  {id:"nao-definido",     rotulo:"Não definido"}
+];
+NUC.rotuloDoEstadoProjeto = function(id){
+  var e = NUC.ESTADOS_PROJETO.filter(function(x){ return x.id === id; })[0];
+  return e ? e.rotulo : String(id || "");
+};
+function valido(id){
+  return NUC.ESTADOS_PROJETO.filter(function(x){ return x.id === id; }).length > 0;
+}
+function quemValido(id){
+  return NUC.QUEM_OPERACIONAL.filter(function(x){ return x.id === id; }).length > 0;
+}
+NUC.rotuloDeQuemOperacional = function(id){
+  var e = NUC.QUEM_OPERACIONAL.filter(function(x){ return x.id === id; })[0];
+  return e ? e.rotulo : String(id || "");
+};
+
+/* Meio ano sem uma hora imputada e sem uma mensagem trocada. Não é uma
+   verdade sobre o mundo: é o ponto a partir do qual vale a pena perguntar
+   se aquilo ainda anda. Por isso propõe, e não decide. */
+var DIAS_SEM_SINAIS = 180;
+
+function dia(v){
+  if(v instanceof Date) return isNaN(v.getTime()) ? null : iso(v);
+  var s = String(v == null ? "" : v).trim();
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m) return m[1] + "-" + m[2] + "-" + m[3];
+  m = s.match(/^(\d{2})[-\/](\d{2})[-\/](\d{4})$/);
+  if(m) return m[3] + "-" + m[2] + "-" + m[1];
+  return null;
+}
+function iso(d){
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2)
+       + "-" + ("0" + d.getDate()).slice(-2);
+}
+function diasEntre(a, b){
+  if(!a || !b) return null;
+  return Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
+}
+
+/* ---------- escrever ----------------------------------------------------- */
+NUC.definirEstadoProjeto = function(proj, estado, opcoes){
+  if(!proj) return {ok:false, razao:"sem-projeto"};
+  if(!valido(estado)) return {ok:false, razao:"estado-invalido"};
+  opcoes = opcoes || {};
+  var desde = dia(opcoes.desde || opcoes.em) || iso(new Date());
+  var registo = {
+    estado: estado, desde: desde,
+    porque: opcoes.porque ? String(opcoes.porque) : "",
+    por: opcoes.por ? String(opcoes.por) : null,
+    em: new Date().toISOString()
+  };
+  var anterior = NUC.ler(proj, "procedimento.estadoProjeto");
+  var escrito = NUC.definir(proj, "procedimento.estadoProjeto", estado,
+              {fonte:"decisão do atelier", estado:"manual", data:desde, autor:opcoes.por || null});
+  /* NUC.definir trata o mesmo valor como idempotente, como deve. Aqui há
+     uma exceção deliberada: a pessoa pode estar a corrigir apenas a data
+     em que o estado começou. É uma correção de proveniência, não um novo
+     estado; preserva-se o valor e regista-se a alteração no histórico. */
+  if(escrito && !escrito.aceite && escrito.razao === "igual" && anterior
+     && NUC.eHumano(anterior) && anterior.data !== desde){
+    proj.procedimento.estadoProjeto = NUC.registoValor(estado,
+      {fonte:anterior.fonte || "decisão do atelier", estado:anterior.estado || "manual",
+       data:desde, autor:opcoes.por || anterior.autor || null, em:new Date().toISOString()});
+  }
+  NUC.evento(proj, "estado-projeto",
+             NUC.rotuloDoEstadoProjeto(estado) + " desde " + desde
+             + (registo.porque ? (" — " + registo.porque) : ""), registo.em);
+  return {ok:true, registo:registo};
+};
+
+/* ---------- propor ------------------------------------------------------
+   Recebe o que a plataforma já sabe de fora — a última hora imputada, a
+   última mensagem — porque o núcleo não vai buscar nada a lado nenhum. */
+NUC.estadoProposto = function(proj, ctx){
+  ctx = ctx || {};
+  var hoje = dia(ctx.hoje) || iso(new Date());
+
+  /* O que o atelier publica sobre o próprio projeto é a melhor evidência
+     que existe: uma obra dada por construída no sítio da casa está
+     construída. Continua a ser proposta — quem escrever manda. */
+  if(ctx.sitio && ctx.sitio.estado)
+    return {estado:ctx.sitio.estado, origem:"proposta",
+            evidencia:ctx.sitio.nome || null, porque:ctx.sitio.porque || "publicado no sítio"};
+
+  /* a autorização de utilização pede-se com a obra concluída: é a única
+     prova de fim que estes dados têm */
+  var util = null;
+  (proj && proj.documentos || []).forEach(function(d){
+    (d.versoes || []).forEach(function(v){
+      if(util) return;
+      if(v.estado !== "submetido" && v.estado !== "assinado") return;
+      if(/utiliza/i.test(String(d.chave) + " " + String(d.titulo || ""))) util = {d:d, v:v};
+    });
+  });
+  if(util)
+    return {estado:"concluido", origem:"proposta",
+            evidencia:"autorização de utilização submetida (" + util.d.chave + ")",
+            porque:"a autorização de utilização pede-se com a obra concluída"};
+
+  var ultimaHora = dia(ctx.ultimaHora);
+  var ultimaMensagem = dia(ctx.ultimaMensagem);
+  var sinais = [ultimaHora, ultimaMensagem].filter(Boolean).sort();
+  if(sinais.length){
+    var ultimo = sinais[sinais.length - 1];
+    var dias = diasEntre(ultimo, hoje);
+    if(dias !== null && dias > DIAS_SEM_SINAIS){
+      var quais = [];
+      if(ultimaHora) quais.push("sem horas desde " + ultimaHora);
+      if(ultimaMensagem) quais.push("sem mensagens desde " + ultimaMensagem);
+      return {estado:"suspenso", origem:"proposta",
+              evidencia:quais.join(" · "),
+              porque:quais.join(" · ") + " — parar não é acabar: confirme se ainda anda"};
+    }
+  }
+
+  return {estado:"em-curso", origem:"padrao", evidencia:null,
+          porque:"a pasta está em «02. Projetos», e isso quer dizer adjudicado"};
+};
+
+/* ---------- o estado que vale --------------------------------------------
+   Escrito manda; senão, o que se propõe. */
+NUC.estadoDoProjeto = function(proj, ctx){
+  var escrito = proj ? NUC.valor(proj, "procedimento.estadoProjeto") : null;
+  if(escrito && valido(escrito)){
+    var reg = NUC.ler(proj, "procedimento.estadoProjeto");
+    return {estado:escrito, origem:"manual", evidencia:null,
+            desde:(reg && reg.data) || null, porque:"escrito no projeto"};
+  }
+  return NUC.estadoProposto(proj, ctx);
+};
+
+/* ---------- o estado operacional -----------------------------------------
+   O ciclo de vida antigo continua a existir; a gestão diária acrescenta
+   quem tem a bola e qual é a próxima ação. Estes campos vivem em
+   «procedimento», a secção persistente que já atravessa o .corp.json, e
+   usam a mesma proveniência de tudo o resto. */
+/* ---------- o que não é uma próxima ação ---------------------------------
+   O campo é livre, e por isso escreveu-se lá dentro o que já se sabia: cinco
+   projetos com «A aguardar câmara» como próxima ação de um projeto que está
+   a aguardar câmara. Isso não diz o que fazer a seguir — diz duas vezes onde
+   se está —, e no Hoje ocupa o lugar de trabalho verdadeiro.
+
+   Um campo que aceita tudo acaba a conter tudo. Este recusa o que não é uma
+   ação, e diz porquê: o estado do projeto, o rótulo de uma fase, ou o nome
+   de quem se espera. Recusa aqui, no núcleo, e não em cada ecrã — senão o
+   ecrã seguinte volta a deixar passar. */
+function achatarFrase(v){
+  return String(v == null ? "" : v).toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+NUC.criticaDaProximaAcao = function(texto, proj){
+  var t = achatarFrase(texto);
+  if(!t) return null;
+  var proibidas = [];
+  (NUC.ESTADOS_OPERACIONAIS || []).forEach(function(e){ proibidas.push({v:e, o:"o estado do projeto"}); });
+  (NUC.ESTADOS_PROJETO || []).forEach(function(e){ proibidas.push({v:e.rotulo, o:"o estado do projeto"}); });
+  (NUC.QUEM_OPERACIONAL || []).forEach(function(q){ proibidas.push({v:q.rotulo, o:"quem se espera"}); });
+  /* As fases da linha do projeto: «Estudo Prévio» é onde se está, não o que
+     falta fazer. Sem projeto à mão — a fila da qualidade e o Hoje trabalham
+     sobre o projeto canónico, que não é o ficheiro — valem as fases das
+     duas linhas. */
+  if(typeof NUC.fasesDaLinha === "function"){
+    var linhas = [];
+    if(proj && typeof NUC.linhaDoProjeto === "function")
+      linhas.push((NUC.linhaDoProjeto(proj) || {}).linha);
+    else linhas = ["corp", "opere"];
+    linhas.forEach(function(linha){
+      try{
+        (NUC.fasesDaLinha(linha) || []).forEach(function(f){
+          proibidas.push({v:f.rotulo, o:"o nome de uma fase"});
+        });
+      }catch(x){}
+    });
+  }
+  /* E os nomes de onde se está que as pessoas escrevem por extenso, e que
+     nenhuma lista tinha: «Em obra», «Submissão», «Aguardar». Estavam no Hoje
+     na coluna do que é preciso fazer, e nenhum deles diz o que fazer. */
+  ["Em obra", "Obra", "Submissão", "Submetido", "Aguardar", "A aguardar",
+   "Em curso", "Pendente", "Concluído", "Suspenso", "Parado"].forEach(function(v){
+    proibidas.push({v:v, o:"um estado"});
+  });
+  var achado = null;
+  proibidas.forEach(function(x){
+    if(!achado && x.v && achatarFrase(x.v) === t) achado = x;
+  });
+  if(!achado) return null;
+  return "«" + String(texto).trim() + "» é " + achado.o
+       + ", não a próxima ação. Escreva o que é preciso fazer a seguir.";
+};
+
+NUC.definirEstadoOperacional = function(proj, dados, opcoes){
+  if(!proj) return {ok:false, razao:"sem-projeto"};
+  dados = dados || {}; opcoes = opcoes || {};
+  if(dados.estado && !valido(dados.estado)) return {ok:false, razao:"estado-invalido"};
+  if(dados.aguarda !== undefined && dados.aguarda !== null && dados.aguarda !== ""
+     && !quemValido(dados.aguarda)) return {ok:false, razao:"aguarda-invalido"};
+  if(dados.responsavel !== undefined && dados.responsavel !== null && dados.responsavel !== ""
+     && !quemValido(dados.responsavel)) return {ok:false, razao:"responsavel-invalido"};
+  if(dados.proximaAcao){
+    var critica = NUC.criticaDaProximaAcao(dados.proximaAcao, proj);
+    if(critica) return {ok:false, razao:"proxima-acao-nao-e-acao", porque:critica};
+  }
+
+  var desde = dia(dados.desde || opcoes.desde || opcoes.em) || iso(new Date());
+  var mexeu = false, mudouDetalhe = false;
+  var estadoAntes = NUC.valor(proj, "procedimento.estadoProjeto");
+  var regEstadoAntes = NUC.ler(proj, "procedimento.estadoProjeto");
+  var corrigeDesde = !!(dados.estado && dados.desde && regEstadoAntes
+                        && regEstadoAntes.data !== desde);
+  if(dados.estado && (estadoAntes !== dados.estado || corrigeDesde)){
+    var re = NUC.definirEstadoProjeto(proj, dados.estado, {desde:desde,
+      porque:dados.porque || opcoes.porque || "", por:opcoes.por || null});
+    if(!re.ok) return re;
+    mexeu = true;
+  }
+
+  function escreve(caminho, valor){
+    if(valor === undefined || valor === null) return;
+    valor = String(valor);
+    if(String(NUC.valor(proj, caminho) == null ? "" : NUC.valor(proj, caminho)) === valor) return;
+    var r = NUC.definir(proj, caminho, valor,
+      {fonte:"decisão do atelier", estado:"manual", data:desde, autor:opcoes.por || null});
+    if(r && r.aceite){ mexeu = true; mudouDetalhe = true; }
+  }
+  escreve("procedimento.aguarda", dados.aguarda);
+  escreve("procedimento.proximaAcao", dados.proximaAcao);
+  escreve("procedimento.responsavelProximaAcao", dados.responsavel);
+
+  if(mudouDetalhe){
+    var partes = [];
+    if(dados.aguarda) partes.push("aguarda " + NUC.rotuloDeQuemOperacional(dados.aguarda));
+    if(dados.proximaAcao) partes.push("próxima ação: " + dados.proximaAcao);
+    if(dados.responsavel) partes.push("responsável: " + NUC.rotuloDeQuemOperacional(dados.responsavel));
+    NUC.evento(proj, "estado-operacional", partes.join(" · ") || "estado operacional atualizado");
+  }
+  return {ok:true, mexeu:mexeu};
+};
+
+NUC.estadoOperacionalDoProjeto = function(proj, ctx){
+  ctx = ctx || {};
+  var base = NUC.estadoDoProjeto(proj, ctx);
+  var estado = base.estado === "em-curso" ? "ativo" : base.estado;
+  var aguarda = NUC.valor(proj, "procedimento.aguarda");
+  var proxima = NUC.valor(proj, "procedimento.proximaAcao");
+  var responsavel = NUC.valor(proj, "procedimento.responsavelProximaAcao");
+  var hoje = dia(ctx.hoje) || iso(new Date());
+  var desde = base.desde || null;
+  var ndias = desde ? diasEntre(desde, hoje) : null;
+  return {
+    estado: estado, estadoBase: base.estado, origem: base.origem, porque: base.porque,
+    aguarda: aguarda || null, desde: desde, dias: ndias,
+    proximaAcao: proxima || null, responsavel: responsavel || null,
+    semProximaAcao: estado === "sem-proxima-acao" || (estado === "ativo" && !proxima)
+  };
+};
+
+/* ---------- o atelier todo -----------------------------------------------
+   O que está vivo separa-se do que está fechado. Sem isto, quarenta e seis
+   projetos parecem quarenta e seis frentes de trabalho. */
+NUC.estadosDeProjetos = function(entradas, hoje){
+  var porEstado = {};
+  NUC.ESTADOS_PROJETO.forEach(function(e){ porEstado[e.id] = []; });
+  var contados = 0;
+  (entradas || []).forEach(function(e){
+    if(!e || !e.projeto) return;
+    contados++;
+    var r = NUC.estadoDoProjeto(e.projeto, {
+      hoje: hoje,
+      ultimaHora: (e.horas && e.horas.ultima) || null,
+      ultimaMensagem: (e.projeto.externos && e.projeto.externos.email
+                       && e.projeto.externos.email.ultima) || null
+    });
+    porEstado[r.estado].push({
+      pasta: e.pasta,
+      projeto: NUC.nomeDePasta ? NUC.nomeDePasta(e.pasta).nome : e.pasta,
+      origem: r.origem, porque: r.porque, evidencia: r.evidencia || null
+    });
+  });
+  return {porEstado:porEstado, projetos:contados, em:hoje || null};
+};
+
+})();
+
+
 /* ---- adaptadores/publicacoes.js ---- */
 /* =======================================================================
    PUBLICAÇÕES — o Excel «Organização» é a agenda editorial

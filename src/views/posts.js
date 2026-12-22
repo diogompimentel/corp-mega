@@ -20,7 +20,12 @@ function dataPt(s){
 function nomeLimpo(n){
   return String(n || "").replace(/^\s*\d+[.\-_ ]*/, "").replace(/\s*_+\s*/g, " · ").trim();
 }
-function pessoa(upn){ return upn ? String(upn).split("@")[0] : "—"; }
+/* O nome vem da List «Users»; sem ele, a parte da conta antes do «@». */
+let PESSOAS = {};
+function pessoa(upn){
+  if(!upn) return "—";
+  return PESSOAS[String(upn).toLowerCase()] || String(upn).split("@")[0];
+}
 function imagem(url, alt){
   return url ? '<img class="post-img" src="' + esc(url) + '" alt="' + esc(alt || "") + '" loading="lazy">'
              : '<div class="post-img post-img-vazia">sem imagem</div>';
@@ -252,6 +257,7 @@ function editor(m){
 
 export function render(m){
   m = m || {};
+  PESSOAS = m.pessoas || {};
   let h = '<h1>Publicações</h1>';
   if(m.mensagem)
     h += '<div class="' + (m.mensagem.ok ? "cartao" : "erro") + (m.mensagem.fixa ? " cal-aviso" : "") + '" role="status">'

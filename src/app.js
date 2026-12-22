@@ -191,7 +191,8 @@ function pintar(){
                   projetos:estado.projetos, concursos:estado.marca === "corp" ? estado.concursos : [],
                   miniaturas:estado.miniaturas, grandes:estado.grandes,
                   aberto:estado.postAberto, marca:estado.marca,
-                  mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar});
+                  mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar,
+                  pessoas:estado.pessoas});
   else if(r.nome === "pesquisa")
     html += verPesquisa({consulta:estado.consulta,
                          resultados:procurar(estado.indice, estado.consulta, 30)});
@@ -372,21 +373,33 @@ async function executar(acao, dados){
 }
 
 /* ---------- as ações de escrita ---------------------------------------- */
-function folha(titulo, corpo, aoConfirmar){
+/* «validar», se vier, devolve uma frase quando o valor não serve: a folha
+   mostra-a e não fecha. */
+function folha(titulo, corpo, aoConfirmar, validar){
   const d = document.createElement("div");
   d.className = "folha";
   d.innerHTML = '<h2>' + titulo + '</h2>' + corpo
+    + '<p class="erro" data-aviso hidden></p>'
     + '<div class="acoes"><button type="button" class="acao acao-forte" data-ok>Guardar</button>'
     + '<button type="button" class="acao" data-cancelar>Cancelar</button></div>';
   document.body.appendChild(d);
   const fechar = () => d.remove();
   d.querySelector("[data-cancelar]").addEventListener("click", fechar);
+  const aviso = d.querySelector("[data-aviso]");
+  const avisar = v => {
+    const frase = validar ? validar(v) : null;
+    aviso.textContent = frase || "";
+    aviso.hidden = !frase;
+    return frase;
+  };
   d.querySelector("[data-ok]").addEventListener("click", () => {
     const valor = d.querySelector("[data-valor]");
+    if(avisar(valor ? valor.value : null)) return;
     aoConfirmar(valor ? valor.value : null);
     fechar();
   });
   const campo = d.querySelector("[data-valor]");
+  if(campo && validar) campo.addEventListener("input", () => avisar(campo.value));
   if(campo) campo.focus();
 }
 
@@ -533,7 +546,15 @@ async function definirProximaAcao(projectId){
       await store.put("projects", p);
       await mandarAoProjeto("project.nextAction", p, texto);
       pintar();
-    });
+    }, criticaDaProximaAcao);
+}
+/* A 22-12-2026 três próximas ações eram estados — «Em obra», «Concluído»,
+   «A aguardar Câmara» — e o Mac recusou-as horas depois, sem ninguém ver.
+   A regra é a do núcleo; aqui só se acrescenta para onde ir. */
+function criticaDaProximaAcao(texto){
+  const N = typeof window !== "undefined" ? window.NUC : null;
+  const frase = N && typeof N.criticaDaProximaAcao === "function" ? N.criticaDaProximaAcao(texto) : null;
+  return frase ? frase + " Para dizer onde o projeto está, use «Estado» ou «Fase»." : null;
 }
 /* Um comando é a única escrita que chega ao ficheiro do projeto. Leva a
    pasta porque é por ela que o Mac o encontra — procurar por semelhança de
@@ -1128,6 +1149,7 @@ async function arrancar(){
       }
       estado.utilizador = {upn:conta.username, nome:conta.name, papel:autorizado.papel};
       estado.financeiro = podeVerFinanceiro(autorizado.registo);
+      estado.pessoas = autorizado.pessoas || {};
       estado.aLigar = false;
       await sincronizar();
     }catch(e){
