@@ -123,7 +123,7 @@ export function visor(m){
   const lista = p ? imagensDoPost(p) : [];
   if(!lista.length) return "";
   const n = Math.max(0, Math.min(v.n, lista.length - 1)), i = lista[n];
-  const url = (m.grandes || {})[i.id] || (m.miniaturas || {})[i.id];
+  const url = (m.originais || {})[i.id] || (m.grandes || {})[i.id] || (m.miniaturas || {})[i.id];
   return '<div class="visor" role="dialog" aria-modal="true" aria-label="' + esc(nomeDoPost(p)) + ', imagem ' + (n + 1) + ' de ' + lista.length + '">'
     + (url ? '<img src="' + esc(url) + '" alt="' + esc(i.name || "") + '">' : '<p class="sub">a carregar a imagem…</p>')
     + '<div class="visor-barra">'

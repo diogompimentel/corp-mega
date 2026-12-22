@@ -41,7 +41,7 @@ const estado = {
      lida ao entrar no ecrã e nunca guardada em cache. As imagens vivem na biblioteca do site do Data Hub, em
      «Publicacoes/Imagens/<pasta do projeto>». */
   posts:null, postsALer:false, postsAGravar:false, postsMensagem:null, postEditando:null,
-  imagensPorProjeto:{}, miniaturas:{}, grandes:{}, postAberto:null, mesPosts:null, concursos:[],
+  imagensPorProjeto:{}, miniaturas:{}, grandes:{}, originais:{}, postAberto:null, mesPosts:null, concursos:[],
   /* até se saber se há sessão, não se pede a ninguém que a inicie */
   aLigar:true,
   /* Por omissão não se vê o financeiro: o silêncio fecha a porta, não a
@@ -192,7 +192,7 @@ function pintar(){
                   miniaturas:estado.miniaturas, grandes:estado.grandes,
                   aberto:estado.postAberto, marca:estado.marca,
                   mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar,
-                  pessoas:estado.pessoas, verImagem:estado.verImagem});
+                  pessoas:estado.pessoas, verImagem:estado.verImagem, originais:estado.originais});
   else if(r.nome === "pesquisa")
     html += verPesquisa({consulta:estado.consulta,
                          resultados:procurar(estado.indice, estado.consulta, 30)});
@@ -347,7 +347,7 @@ async function executar(acao, dados){
       estado.verImagem = {post:p.id, n};
       pintar();
       /* a de 1600 px pode ainda não ter vindo: pede-se e volta-se a pintar */
-      if(!estado.grandes[lista[n].id]){ await miniatura(lista[n].id, true); pintar(); }
+      await original(lista[n].id); pintar();
       return;
     }
     if(acao === "fechar-imagem"){ estado.verImagem = null; return pintar(); }
@@ -706,6 +706,17 @@ async function miniatura(id, grande){
     guardarImagens(id, (r.value || [])[0] || {});
   }catch(e){ /* sem miniatura, o cartão diz «sem imagem» */ }
 }
+/* No visor vai o ficheiro guardado, não a miniatura: a de 1600 px é
+   recomprimida pelo SharePoint e via-se mal (Diogo, 2026-12-22). Enquanto
+   o original não chega, mostra-se a miniatura grande. */
+async function original(id){
+  if(!id || estado.originais[id] || !graphAtual) return;
+  if(!estado.grandes[id]) await miniatura(id, true);
+  try{
+    const dados = await graphAtual.lerBinario("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(id) + "/content");
+    estado.originais[id] = URL.createObjectURL(new Blob([dados], {type:"image/jpeg"}));
+  }catch(e){ /* fica a miniatura grande */ }
+}
 function porIdDoPost(id){ return (estado.posts || []).filter(p => p.id === id)[0] || null; }
 /* Os textos das redes, escritos a partir do projeto e da frase. */
 function escreverTextos(e){
@@ -945,8 +956,7 @@ document.addEventListener("keydown", ev => {
     const n = estado.verImagem.n + passo;
     if(passo && n >= 0 && n < total){
       estado.verImagem = {post:estado.verImagem.post, n}; pintar();
-      const id = POSTS.imagensDoPost(p)[n].id;
-      if(!estado.grandes[id]) miniatura(id, true).then(pintar);
+      original(POSTS.imagensDoPost(p)[n].id).then(pintar);
     }
     return;
   }
