@@ -322,6 +322,8 @@ async function executar(acao, dados){
     if(acao === "login") return auth.login();
     if(acao === "logout") return auth.logout();
     if(acao === "sincronizar") return sincronizar();
+    if(acao === "falhada-tentar") return tratarFalhada(dados.item, "tentar");
+    if(acao === "falhada-descartar") return tratarFalhada(dados.item, "descartar");
     if(acao === "trocar-marca") return trocarMarca();
     if(acao === "ler-posts") return lerPosts();
     if(acao === "post-novo") return abrirPost(null);
@@ -586,6 +588,15 @@ async function trocarMarca(para){
   estado.postEditando = null; estado.postsMensagem = null;
   mostrarMarca(); pintar();
   await sincronizar();
+}
+
+async function tratarFalhada(id, como){
+  if(como === "descartar"
+     && !confirm("Descartar esta ação? Não chegou ao Data Hub, e deixa de existir neste aparelho.")) return;
+  if(como === "tentar") await sync.retentar(id);
+  else await sync.descartar(id);
+  await actualizarPendentes();
+  pintar();
 }
 
 async function actualizarPendentes(){

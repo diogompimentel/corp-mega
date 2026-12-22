@@ -86,14 +86,36 @@ export function criarSync({store, estaOnline, enviar, aoMudarEstado}){
     return {
       total:fila.length,
       conflitos:fila.filter(m => m.status === "conflict").length,
-      falhadas:fila.filter(m => m.status === "failed").map(m => ({tipo:m.type, erro:m.erro, criadaEm:m.criadaEm})),
+      falhadas:fila.filter(m => m.status === "failed").map(m => ({id:m.id, tipo:m.type, erro:m.erro, criadaEm:m.criadaEm})),
       /* a mais antiga por enviar: uma ação parada há um dia é um problema,
          mesmo que a rede pareça estar bem */
       maisAntiga:porEnviar.map(m => m.criadaEm).sort()[0] || null
     };
   }
 
-  return {mutate, flushOutbox, pendentes};
+  /* Uma ação que o Data Hub recusou fica à vista; quem a vê decide. Tentar
+     outra vez põe-na de volta na fila, no mesmo lugar (a ordem é a de
+     criação). Descartar tira-a deste aparelho: não chegou a lado nenhum. */
+  async function falhada(id){
+    const m = (await store.getAll("outbox")).filter(x => x.id === id)[0];
+    return m && m.status === "failed" ? m : null;
+  }
+  async function retentar(id){
+    const m = await falhada(id);
+    if(!m) return false;
+    const de_novo = Object.assign({}, m, {status:"pending"});
+    delete de_novo.erro;
+    await store.put("outbox", de_novo);
+    await flushOutbox();
+    return true;
+  }
+  async function descartar(id){
+    if(!(await falhada(id))) return false;
+    await store.remove("outbox", id);
+    return true;
+  }
+
+  return {mutate, flushOutbox, pendentes, retentar, descartar};
 }
 
 

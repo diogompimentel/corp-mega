@@ -79,7 +79,11 @@ export function render(modelo){
         ? '<p class="erro">' + modelo.falhadas.length + ' ação(ões) não seguiram: o Data Hub recusou-as. '
           + 'Ficam guardadas neste aparelho.</p><ul class="lista-simples">'
           + modelo.falhadas.slice(0, 5).map(f => '<li>' + esc(f.tipo || "?") + ' · ' + esc(String(f.criadaEm || "").slice(0, 10))
-              + ' · ' + esc(String(f.erro || "").slice(0, 120)) + '</li>').join("") + '</ul>' : '')
+              + ' · ' + esc(String(f.erro || "").slice(0, 120))
+              + '<div class="acoes">'
+              + '<button type="button" class="acao" data-acao="falhada-tentar" data-item="' + esc(f.id) + '">Tentar outra vez</button>'
+              + '<button type="button" class="acao" data-acao="falhada-descartar" data-item="' + esc(f.id) + '">Descartar</button>'
+              + '</div></li>').join("") + '</ul>' : '')
     + (conflitos
         ? '<p class="erro">' + conflitos + ' ação(ões) em conflito: foram alteradas noutro '
           + 'sítio depois de as ter escrito. Nenhuma se perdeu.</p>' : '')
