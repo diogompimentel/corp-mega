@@ -327,7 +327,7 @@ async function executar(acao, dados){
     }
     if(acao === "post-abrir"){
       estado.postAberto = estado.postAberto === dados.item ? null : dados.item;
-      if(estado.postAberto) await miniatura((porIdDoPost(estado.postAberto) || {}).imageId);
+      if(estado.postAberto) await Promise.all(POSTS.imagensDoPost(porIdDoPost(estado.postAberto)).map(i => miniatura(i.id)));
       return pintar();
     }
     if(acao === "cal-hoje"){ estado.mesPosts = null; return pintar(); }
@@ -338,11 +338,17 @@ async function executar(acao, dados){
     if(acao === "post-fechar"){ estado.postEditando = null; return pintar(); }
     if(acao === "post-escolher-imagem"){
       lerEditor(); const e = estado.postEditando;
-      if(e.imageId === dados.item){ e.imageId = null; e.imageName = null; } else e.imageId = dados.item;
+      const img = (e.imagensDoProjeto || []).filter(i => i.id === dados.item)[0] || {id:dados.item};
+      Object.assign(e, POSTS.alternarImagem(e, img));
       return pintar();
     }
     if(acao === "post-tirar-imagem"){
-      lerEditor(); estado.postEditando.imageId = null; estado.postEditando.imageName = null; return pintar();
+      lerEditor(); Object.assign(estado.postEditando, POSTS.tirarImagem(estado.postEditando, dados.item)); return pintar();
+    }
+    if(acao === "post-imagem-antes" || acao === "post-imagem-depois"){
+      lerEditor();
+      Object.assign(estado.postEditando, POSTS.moverImagem(estado.postEditando, dados.item, acao === "post-imagem-antes" ? -1 : 1));
+      return pintar();
     }
     if(acao === "post-guardar") return guardarPost(false);
     if(acao === "post-guardar-e-pedir") return guardarPost(true);
@@ -351,7 +357,7 @@ async function executar(acao, dados){
     if(acao === "post-gerar"){
       lerEditor(); estado.postEditando = escreverTextos(estado.postEditando); return pintar();
     }
-    if(acao === "descarregar-imagem-post") return descarregarImagemPost(dados.item);
+    if(acao === "descarregar-imagem-post") return descarregarImagemPost(dados.item, dados.rede);
     if(acao.indexOf("post-") === 0) return mudarPost(dados.item, acao.slice(5));
   }catch(e){
     estado.erro = e.message || String(e);
@@ -628,6 +634,8 @@ async function abrirPost(id, dia){
     : {novo:true, id:uuid(), brand:estado.marca, status:"rascunho", caption:"", plannedAt:dia || POSTS.diasLivres(estado.marca, estado.posts, hojeLocal(), 1)[0],
        projectRef:"", imageId:null};
   estado.postEditando.imagensDoProjeto = await imagensDoProjeto(pastaDoPost(estado.postEditando));
+  /* as escolhidas que não são da galeria (de outra pasta) precisam de miniatura */
+  await Promise.all(POSTS.imagensDoPost(estado.postEditando).map(i => miniatura(i.id)));
   estado.postsMensagem = null;
   pintar(); aoTopo();
 }
@@ -655,9 +663,9 @@ async function trocarProjetoDoPost(ref){
   if(!e) return;
   e.projectRef = ref; e.projectName = ref ? nomeDoProjeto(ref) : "";
   /* a imagem era da pasta do projeto anterior */
-  e.imageId = null; e.imageName = null;
+  Object.assign(e, POSTS.comImagens(e, []));
   e.imagensDoProjeto = await imagensDoProjeto(pastaDoPost(e));
-  if(ref && e.imagensDoProjeto[0]) e.imageId = e.imagensDoProjeto[0].id;
+  if(ref && e.imagensDoProjeto[0]) Object.assign(e, POSTS.comImagens(e, [e.imagensDoProjeto[0]]));
   if(ref && POSTS.redesDe(e.brand).every(r => !POSTS.textoDaRede(e, r).trim())) estado.postEditando = escreverTextos(e);
   pintar();
 }
@@ -683,7 +691,8 @@ async function enviarImagemDoPost(ficheiro){
       caminhoDrive(PASTA_IMAGENS + "/" + pastaDoPost(e) + "/" + nome) + ":/content", blob);
     delete estado.imagensPorProjeto[pastaDoPost(e)];
     e.imagensDoProjeto = await imagensDoProjeto(pastaDoPost(e));
-    e.imageId = item.id; e.imageName = item.name;
+    /* a enviada junta-se no fim das que o post já tem */
+    Object.assign(e, POSTS.comImagens(e, POSTS.imagensDoPost(e).concat([{id:item.id, name:item.name}])));
     await miniatura(item.id);
   }catch(x){
     estado.postsMensagem = {ok:false, texto:"Não consegui enviar a imagem: " + (x.message || String(x))};
@@ -703,7 +712,10 @@ async function guardarPost(pedir){
   if(!e) return;
   if(!e.projectRef && !e.projectName){ estado.postsMensagem = {ok:false, texto:"Falta o projeto ou o assunto."}; return pintar(); }
   const eu = estado.utilizador && estado.utilizador.upn;
-  const img = (e.imagensDoProjeto || []).filter(i => i.id === e.imageId)[0];
+  /* os nomes das escolhidas, da galeria quando o post não os tinha */
+  const daGaleria = id => (e.imagensDoProjeto || []).filter(i => i.id === id)[0];
+  Object.assign(e, POSTS.comImagens(e, POSTS.imagensDoPost(e).map(i => ({id:i.id, name:i.name || (daGaleria(i.id) || {}).name}))));
+  const img = daGaleria(e.imageId);
   let p = Object.assign({}, e, {projectName:e.projectRef ? nomeDoProjeto(e.projectRef) : e.projectName, updatedAt:agoraIso(),
                                 imageName:img ? img.name : (e.imageName || null),
                                 proposedBy:e.proposedBy || eu});
@@ -858,10 +870,11 @@ async function copiarTextoPost(id, rede){
   catch(e){ estado.postsMensagem = {ok:false, texto:"Não consegui copiar: selecione o texto à mão."}; }
   pintar();
 }
-async function descarregarImagemPost(id){
+async function descarregarImagemPost(id, qual){
   const p = porIdDoPost(id);
-  if(!p || !p.imageId) return;
-  const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(p.imageId));
+  const img = POSTS.imagensDoPost(p)[Number(qual) || 0];
+  if(!img) return;
+  const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(img.id));
   const url = r["@microsoft.graph.downloadUrl"];
   if(url) window.open(url, "_blank", "noopener");
 }

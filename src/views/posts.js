@@ -9,7 +9,7 @@
 import {esc} from "../formato.js";
 import {ROTULO, acoesPossiveis, porSeccao, podeRemarcar, podeApagar,
         calendarioDoMes, mesDe, eDiaDePost, horarioDe,
-        REDES, redesDe, textoDaRede, refDoConcurso} from "../posts.js";
+        REDES, redesDe, textoDaRede, refDoConcurso, imagensDoPost} from "../posts.js";
 
 function dataPt(s){
   if(!s) return "sem data";
@@ -114,8 +114,12 @@ function cartao(p, m, detalhe){
     + (p.publishedAt ? ' · publicado a ' + esc(dataPt(p.publishedAt)) : '') + '</p>'
     + (p.comment ? '<p class="post-comentario">«' + esc(p.comment) + '»</p>' : '')
     + redes(p, m, detalhe)
+    + (imagensDoPost(p).length > 1
+        ? '<p class="sub">' + imagensDoPost(p).length + ' imagens, por esta ordem.</p><div class="post-tira">'
+          + imagensDoPost(p).map(i => imagem((m.miniaturas || {})[i.id], i.name)).join("") + '</div>' : '')
     + (p.status === "aprovado" && p.imageId
-        ? '<div class="acoes"><button type="button" class="acao" data-acao="descarregar-imagem-post" data-item="' + esc(p.id) + '">Descarregar imagem</button></div>' : '')
+        ? '<div class="acoes">' + imagensDoPost(p).map((i, n, l) => '<button type="button" class="acao" data-acao="descarregar-imagem-post" data-item="'
+            + esc(p.id) + '" data-rede="' + n + '">Descarregar imagem' + (l.length > 1 ? ' ' + (n + 1) : '') + '</button>').join("") + '</div>' : '')
     + (acoes.length ? '<div class="acoes">' + acoes.filter(a => a !== "publicar").map(a =>
         '<button type="button" class="acao' + BOTAO[a][1] + '" data-acao="post-' + a + '" data-item="'
         + esc(p.id) + '"' + (m.aGravar ? ' disabled' : '') + '>' + esc(BOTAO[a][0]) + '</button>').join("") + '</div>' : '')
@@ -138,12 +142,21 @@ function seccao(titulo, lista, m, vazio){
    («está lá mas não funciona», Diogo, 2026-12-22). O ficheiro fica na
    pasta; só sai do post. */
 function escolhida(e, imgs, m){
-  if(!e.imageId) return '<p class="sub post-sem-imagem">Sem imagem. Escolha uma abaixo ou envie uma.</p>';
-  const i = imgs.filter(x => x.id === e.imageId)[0] || {};
-  const url = i.thumb || (m.miniaturas || {})[e.imageId] || (m.grandes || {})[e.imageId];
-  return '<div class="post-escolhida">' + imagem(url, i.name || e.imageName)
-    + '<div><b>' + esc(i.name || e.imageName || "Imagem escolhida") + '</b>'
-    + '<div class="acoes"><button type="button" class="acao" data-acao="post-tirar-imagem">Tirar a imagem</button></div></div></div>';
+  const lista = imagensDoPost(e);
+  if(!lista.length) return '<p class="sub post-sem-imagem">Sem imagem. Escolha uma abaixo ou envie uma.</p>';
+  const url = id => ((imgs.filter(x => x.id === id)[0] || {}).thumb) || (m.miniaturas || {})[id] || (m.grandes || {})[id];
+  const bot = (acao, id, texto, rotulo, off) => '<button type="button" class="acao" data-acao="' + acao + '" data-item="' + esc(id) + '"'
+    + ' aria-label="' + esc(rotulo) + '"' + (off ? ' disabled' : '') + '>' + texto + '</button>';
+  return '<p class="sub">' + (lista.length > 1 ? lista.length + ' imagens, por esta ordem. A primeira é a capa.' : 'A imagem do post.') + '</p>'
+    + '<ol class="post-escolhidas">' + lista.map((i, n) => {
+      const nome = i.name || ((imgs.filter(x => x.id === i.id)[0] || {}).name) || "imagem " + (n + 1);
+      return '<li class="post-escolhida">' + imagem(url(i.id), nome)
+        + '<div><b>' + (n + 1) + '. ' + esc(nome) + '</b><div class="acoes">'
+        + (lista.length > 1 ? bot("post-imagem-antes", i.id, "←", "Passar " + nome + " para antes", n === 0)
+                            + bot("post-imagem-depois", i.id, "→", "Passar " + nome + " para depois", n === lista.length - 1) : '')
+        + bot("post-tirar-imagem", i.id, "Tirar", "Tirar " + nome + " do post")
+        + '</div></div></li>';
+    }).join("") + '</ol>';
 }
 
 function editor(m){
@@ -170,14 +183,17 @@ function editor(m){
        post antigo tiver fica guardado, mas não se pede nem se mostra. */
     + '<label for="post-data">Data</label>'
     + '<input type="date" id="post-data" value="' + esc(String(e.plannedAt || "").slice(0, 10)) + '">'
-    + '<label>Imagem</label>'
+    + '<label>Imagens</label>'
     + escolhida(e, imgs, m)
     + (imgs.length
-        ? '<div class="post-galeria">' + imgs.map(i =>
-            '<button type="button" class="post-escolha' + (i.id === e.imageId ? ' escolhida' : '') + '"'
-            + ' data-acao="post-escolher-imagem" data-item="' + esc(i.id) + '" aria-pressed="'
-            + (i.id === e.imageId ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
-            + imagem(i.thumb, i.name) + '</button>').join("") + '</div>'
+        ? '<p class="sub">Carregue numa imagem para a juntar ao post; outra vez para a tirar.</p>'
+          + '<div class="post-galeria">' + imgs.map(i => {
+            const pos = imagensDoPost(e).findIndex(x => x.id === i.id);
+            return '<button type="button" class="post-escolha' + (pos >= 0 ? ' escolhida' : '') + '"'
+              + ' data-acao="post-escolher-imagem" data-item="' + esc(i.id) + '" aria-pressed="'
+              + (pos >= 0 ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
+              + imagem(i.thumb, i.name) + (pos >= 0 ? '<span class="post-ordem">' + (pos + 1) + '</span>' : '') + '</button>';
+          }).join("") + '</div>'
         : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
     + '<label for="post-ficheiro">Ou enviar outra imagem</label>'
     + '<input type="file" id="post-ficheiro" accept="image/*" data-campo="post-ficheiro">'

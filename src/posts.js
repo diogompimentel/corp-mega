@@ -159,6 +159,33 @@ export const REDES = {
   google:{nome:"Google", abrir:"https://business.google.com/"}
 };
 const REDES_DA_MARCA = {corp:["instagram", "facebook", "linkedin", "google"], opere:["instagram"]};
+/* ---------- as imagens ----------------------------------------------------
+   Um post leva várias imagens, por ordem (carrossel): «images» no Payload
+   (pedido do Diogo, 2026-12-22). A primeira é a capa e continua também em
+   «imageId»/«imageName» e na coluna ImageUrl, como antes: o calendário, o
+   Atelier e os posts gravados antes disto leem-na sem saber da lista. */
+export function imagensDoPost(p){
+  if(p && Array.isArray(p.images) && p.images.some(i => i && i.id)) return p.images.filter(i => i && i.id);
+  return p && p.imageId ? [{id:p.imageId, name:p.imageName || null}] : [];
+}
+export function comImagens(p, lista){
+  const l = (lista || []).filter(i => i && i.id).map(i => ({id:i.id, name:i.name || null}));
+  return Object.assign({}, p, {images:l, imageId:l.length ? l[0].id : null, imageName:l.length ? l[0].name : null});
+}
+/* carregar numa imagem da galeria junta-a no fim; carregar outra vez tira-a */
+export function alternarImagem(p, img){
+  const l = imagensDoPost(p);
+  return comImagens(p, l.some(i => i.id === img.id) ? l.filter(i => i.id !== img.id) : l.concat([img]));
+}
+export function tirarImagem(p, id){ return comImagens(p, imagensDoPost(p).filter(i => i.id !== id)); }
+export function moverImagem(p, id, delta){
+  const l = imagensDoPost(p).slice();
+  const i = l.findIndex(x => x.id === id), j = i + delta;
+  if(i < 0 || j < 0 || j >= l.length) return comImagens(p, l);
+  const t = l[i]; l[i] = l[j]; l[j] = t;
+  return comImagens(p, l);
+}
+
 /* Um post de um concurso guarda «Concursos/<pasta>» como referência: as
    imagens ficam numa pasta própria e o nome vem da lista do NAS. */
 export const PREFIXO_CONCURSO = "Concursos/";

@@ -510,3 +510,12 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .post-escolhida .post-img{width:72px; height:72px; flex:0 0 72px;}
 .post-escolhida b{display:block; font-weight:500; word-break:break-all;}
 .post-escolhida .acoes{margin-top:6px;}
+/* várias imagens por post: a lista por ordem e o número na galeria */
+.post-escolhidas{list-style:none; margin:0 0 12px; padding:0;}
+.post-escolhidas .post-escolhida{margin:0 0 8px;}
+.post-escolhidas .acoes .acao{min-width:40px;}
+.post-escolha{position:relative;}
+.post-ordem{position:absolute; top:6px; left:6px; min-width:22px; height:22px; padding:0 6px; border-radius:999px;
+  background:var(--tinta); color:var(--papel); font-size:12px; line-height:22px; text-align:center;}
+.post-tira{display:flex; gap:6px; flex-wrap:wrap; margin:6px 0;}
+.post-tira .post-img, .cal-lado .post-tira .post-img{width:56px; height:56px; flex:0 0 56px; max-height:none; object-fit:cover;}
