@@ -48,7 +48,8 @@ function faltaParaAprovar(post){
   const redes = redesDe(post.brand);
   const semTexto = redes.filter(r => !textoDaRede(post, r).trim());
   if(semTexto.length) return "falta o texto" + (redes.length > 1 ? " de " + semTexto.map(r => REDES[r].nome).join(", ") : "");
-  if(!post.imageId) return "falta a imagem";
+  /* a imagem pode vir depois (fotografias ainda por tirar): aprova-se o
+     texto e a data, e é publicar que a exige (Diogo, 2026-12-22) */
   if(!post.plannedAt) return "falta a data";
   if(redes.some(r => /\[falta:/.test(textoDaRede(post, r)))) return "o texto ainda tem factos por confirmar, entre parêntesis retos";
   return null;
@@ -291,6 +292,7 @@ export function publicarNaRede(post, rede, eu, agora){
   const redes = redesDe(post && post.brand);
   if(!post || post.status !== "aprovado") return {erro:"só se publica o que está aprovado"};
   if(redes.indexOf(rede) < 0) return {erro:"esta marca não publica no " + rede};
+  if(!imagensDoPost(post).length) return {erro:"falta a imagem: retire o post, junte-a e volte a pedir aprovação"};
   const saiu = Object.assign({}, post.published, {[rede]:{at:agora, by:eu}});
   const novo = Object.assign({}, post, {published:saiu, updatedAt:agora});
   return redes.every(r => saiu[r]) ? aplicar(novo, "publicar", eu, agora) : novo;

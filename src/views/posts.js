@@ -147,6 +147,9 @@ function cartao(p, m, detalhe){
     + (p.proposedBy ? ' · proposto por ' + esc(pessoa(p.proposedBy)) : '')
     + (p.approvedBy ? ' · aprovado por ' + esc(pessoa(p.approvedBy)) : '')
     + (p.publishedAt ? ' · publicado a ' + esc(dataPt(p.publishedAt)) : '') + '</p>'
+    + (!p.imageId && p.status !== "publicado"
+        ? '<p class="sub">Sem imagem. ' + (p.status === "aprovado" ? 'Antes de publicar, retire-o, junte a imagem e volte a pedir aprovação.'
+                                                                  : 'Pode ser aprovado assim; a imagem é precisa para publicar.') + '</p>' : '')
     + (p.comment ? '<p class="post-comentario">«' + esc(p.comment) + '»</p>' : '')
     + redes(p, m, detalhe)
     + (imagensDoPost(p).length > 1
