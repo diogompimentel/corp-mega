@@ -666,7 +666,10 @@ async function lerPosts(guardarMensagem){
   try{
     const [itens] = await Promise.all([hub.list("Posts"), lerConcursos()]);
     estado.posts = itens.map(POSTS.doItem).filter(p => !p.brand || p.brand === estado.marca);
-    await miniaturas(estado.posts.filter(p => p.imageId && p.status !== "publicado").map(p => p.imageId));
+    /* todas as do post, não só a primeira: a tira do cartão mostra-as todas,
+       e sem isto as outras diziam «sem imagem» até se abrir o post */
+    await miniaturas([].concat(...estado.posts.filter(p => p.status !== "publicado")
+      .map(p => POSTS.imagensDoPost(p).map(i => i.id))));
   }catch(e){
     estado.postsMensagem = {ok:false, texto:"Não consegui ler os posts: " + (e.message || String(e))};
   }
