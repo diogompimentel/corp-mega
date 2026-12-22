@@ -133,6 +133,20 @@ function seccao(titulo, lista, m, vazio){
                     : '<p class="sub">' + esc(vazio) + '</p>');
 }
 
+/* A imagem do post à vista, por cima da galeria, com o botão para a tirar.
+   Com o botão sozinho por baixo da galeria, tirar a imagem não mudava nada
+   que se visse: a marcada estava fora do ecrã e só o botão desaparecia
+   («está lá mas não funciona», Diogo, 2026-12-22). O ficheiro fica na
+   pasta; só sai do post. */
+function escolhida(e, imgs, m){
+  if(!e.imageId) return '<p class="sub post-sem-imagem">Sem imagem. Escolha uma abaixo ou envie uma.</p>';
+  const i = imgs.filter(x => x.id === e.imageId)[0] || {};
+  const url = i.thumb || (m.miniaturas || {})[e.imageId] || (m.grandes || {})[e.imageId];
+  return '<div class="post-escolhida">' + imagem(url, i.name || e.imageName)
+    + '<div><b>' + esc(i.name || e.imageName || "Imagem escolhida") + '</b>'
+    + '<div class="acoes"><button type="button" class="acao" data-acao="post-tirar-imagem">Tirar a imagem</button></div></div></div>';
+}
+
 function editor(m){
   const e = m.editando;
   const imgs = e.imagensDoProjeto || [];
@@ -159,6 +173,7 @@ function editor(m){
     + '<label for="post-data">Data</label>'
     + '<input type="date" id="post-data" value="' + esc(String(e.plannedAt || "").slice(0, 10)) + '">'
     + '<label>Imagem</label>'
+    + escolhida(e, imgs, m)
     + (imgs.length
         ? '<div class="post-galeria">' + imgs.map(i =>
             '<button type="button" class="post-escolha' + (i.id === e.imageId ? ' escolhida' : '') + '"'
@@ -166,9 +181,6 @@ function editor(m){
             + (i.id === e.imageId ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
             + imagem(i.thumb, i.name) + '</button>').join("") + '</div>'
         : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
-    /* uma imagem escolhida também se tira: carregar outra vez nela ou aqui
-       (pedido do Diogo, 2026-12-22). O ficheiro fica na pasta; só sai do post. */
-    + (e.imageId ? '<div class="acoes"><button type="button" class="acao" data-acao="post-tirar-imagem">Tirar a imagem</button></div>' : '')
     + '<label for="post-ficheiro">Ou enviar outra imagem</label>'
     + '<input type="file" id="post-ficheiro" accept="image/*" data-campo="post-ficheiro">'
     + '<label for="post-frase">Uma frase em inglês (entra em todas as redes)</label>'

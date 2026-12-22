@@ -504,3 +504,9 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .topo *,.lado-topo button{app-region:no-drag; -webkit-app-region:no-drag;}
   .topo{padding-right:calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--esp));}
 }
+
+/* a imagem do post, por cima da galeria, com o botão para a tirar */
+.post-escolhida{display:flex; gap:12px; align-items:center; margin:6px 0 12px;}
+.post-escolhida .post-img{width:72px; height:72px; flex:0 0 72px;}
+.post-escolhida b{display:block; font-weight:500; word-break:break-all;}
+.post-escolhida .acoes{margin-top:6px;}
