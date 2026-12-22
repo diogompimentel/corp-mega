@@ -33,13 +33,29 @@ export function acoesPossiveis(post, eu){
     case "devolvido":
       return ["editar", "pedir-aprovacao"];
     case "para-aprovar":
-      /* quem propôs não aprova o seu: pode retirar o pedido para mexer */
-      return autor ? ["retirar"] : ["aprovar", "devolver"];
+      /* quem propôs não aprova o seu: pode retirar o pedido para mexer.
+         Quem aprova pode corrigir e aprovar logo, sem devolver (Diogo,
+         2026-12-22): o post continua proposto por quem o propôs. */
+      return autor ? ["retirar"] : ["editar", "aprovar", "devolver"];
     case "aprovado":
       return ["publicar", "retirar"];
     default:
       return [];
   }
+}
+
+function faltaParaAprovar(post){
+  const redes = redesDe(post.brand);
+  const semTexto = redes.filter(r => !textoDaRede(post, r).trim());
+  if(semTexto.length) return "falta o texto" + (redes.length > 1 ? " de " + semTexto.map(r => REDES[r].nome).join(", ") : "");
+  if(!post.imageId) return "falta a imagem";
+  if(!post.plannedAt) return "falta a data";
+  if(redes.some(r => /\[falta:/.test(textoDaRede(post, r)))) return "o texto ainda tem factos por confirmar, entre parêntesis retos";
+  return null;
+}
+/* Quem está a aprovar e abriu o post para o corrigir. */
+export function aEditarParaAprovar(post, eu){
+  return !!post && post.status === "para-aprovar" && !igual(post.proposedBy, eu);
 }
 
 /* Aplica uma ação. Devolve o post novo, ou {erro}. Não muda o recebido. */
@@ -48,15 +64,13 @@ export function aplicar(post, acao, eu, agora, comentario){
     return {erro:"«" + acao + "» não se pode fazer a um post " + (ROTULO[post.status] || post.status).toLowerCase()
                  + (acao === "aprovar" && igual(post.proposedBy, eu) ? " proposto por si" : "")};
   const novo = Object.assign({}, post, {updatedAt:agora});
-  if(acao === "pedir-aprovacao"){
-    const redes = redesDe(post.brand);
-    const semTexto = redes.filter(r => !textoDaRede(post, r).trim());
-    if(semTexto.length) return {erro:"falta o texto" + (redes.length > 1 ? " de " + semTexto.map(r => REDES[r].nome).join(", ") : "")};
-    if(!post.imageId) return {erro:"falta a imagem"};
-    if(!post.plannedAt) return {erro:"falta a data"};
-    if(redes.some(r => /\[falta:/.test(textoDaRede(post, r)))) return {erro:"o texto ainda tem factos por confirmar, entre parêntesis retos"};
-    novo.status = "para-aprovar"; novo.proposedBy = eu; novo.comment = null;
+  if(acao === "pedir-aprovacao" || acao === "aprovar"){
+    /* o que impede pedir aprovação impede também aprovar: quem aprova pode
+       agora editar, e um texto com «[falta: …]» não sai aprovado */
+    const falta = faltaParaAprovar(post);
+    if(falta) return {erro:falta};
   }
+  if(acao === "pedir-aprovacao"){ novo.status = "para-aprovar"; novo.proposedBy = eu; novo.comment = null; }
   if(acao === "aprovar"){ novo.status = "aprovado"; novo.approvedBy = eu; novo.approvedAt = agora; }
   if(acao === "devolver"){
     if(!String(comentario || "").trim()) return {erro:"diga o que falta, para quem propôs saber o que mudar"};

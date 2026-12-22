@@ -7,7 +7,7 @@
    computador — é a mesma página, e num ecrã largo os cartões ficam lado a
    lado. */
 import {esc} from "../formato.js";
-import {ROTULO, acoesPossiveis, porSeccao, podeRemarcar, podeApagar,
+import {ROTULO, acoesPossiveis, aEditarParaAprovar, porSeccao, podeRemarcar, podeApagar,
         calendarioDoMes, mesDe, eDiaDePost, horarioDe,
         REDES, redesDe, textoDaRede, refDoConcurso, imagensDoPost,
         historicoPorProjeto, imagensJaSaidas} from "../posts.js";
@@ -241,8 +241,11 @@ function editor(m){
         + '<textarea id="post-texto-' + r + '" rows="' + (r === "google" ? 4 : 7) + '">' + esc(textoDaRede(e, r)) + '</textarea>').join("")
     + (redesDe(e.brand || m.marca).some(r => /\[falta:/.test(textoDaRede(e, r))) ? '<p class="sub">O que está entre parêntesis retos falta no projeto: confirme e escreva antes de pedir aprovação.</p>' : '')
     + '<div class="acoes">'
-    + '<button type="button" class="acao" data-acao="post-guardar"' + (m.aGravar ? ' disabled' : '') + '>Guardar rascunho</button>'
-    + '<button type="button" class="acao acao-forte" data-acao="post-guardar-e-pedir"' + (m.aGravar ? ' disabled' : '') + '>Pedir aprovação</button>'
+    + (aEditarParaAprovar(e, m.eu)
+        ? '<button type="button" class="acao" data-acao="post-guardar"' + (m.aGravar ? ' disabled' : '') + '>Guardar sem aprovar</button>'
+          + '<button type="button" class="acao acao-forte" data-acao="post-guardar-e-aprovar"' + (m.aGravar ? ' disabled' : '') + '>Guardar e aprovar</button>'
+        : '<button type="button" class="acao" data-acao="post-guardar"' + (m.aGravar ? ' disabled' : '') + '>Guardar rascunho</button>'
+          + '<button type="button" class="acao acao-forte" data-acao="post-guardar-e-pedir"' + (m.aGravar ? ' disabled' : '') + '>Pedir aprovação</button>')
     + '<button type="button" class="acao" data-acao="post-fechar">Cancelar</button>'
     + '</div></div>';
 }

@@ -353,6 +353,7 @@ async function executar(acao, dados){
     }
     if(acao === "post-guardar") return guardarPost(false);
     if(acao === "post-guardar-e-pedir") return guardarPost(true);
+    if(acao === "post-guardar-e-aprovar") return guardarPost("aprovar");
     if(acao === "copiar-texto-post") return copiarTextoPost(dados.item, dados.rede);
     if(acao === "publicar-rede") return publicarRede(dados.item, dados.rede);
     if(acao === "post-gerar"){
@@ -752,7 +753,14 @@ async function guardarPost(pedir){
                                 imageName:img ? img.name : (e.imageName || null),
                                 proposedBy:e.proposedBy || eu});
   delete p.novo; delete p.imagensDoProjeto; delete p.__itemId; delete p.__etag; delete p.__status;
-  if(pedir){
+  /* quem aprova e corrigiu fica registado; o post continua de quem o propôs */
+  const aprovador = POSTS.aEditarParaAprovar(e, eu);
+  if(aprovador){ p.editedBy = eu; p.editedAt = agoraIso(); }
+  if(pedir === "aprovar"){
+    const r = POSTS.aplicar(p, "aprovar", eu, agoraIso());
+    if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não aprovei: " + r.erro + "."}; return pintar(); }
+    p = r;
+  }else if(pedir){
     const r = POSTS.aplicar(p, "pedir-aprovacao", eu, agoraIso());
     if(r.erro){ estado.postsMensagem = {ok:false, texto:"Não pedi aprovação: " + r.erro + "."}; return pintar(); }
     p = r;
@@ -763,7 +771,8 @@ async function guardarPost(pedir){
     estado.postEditando = null;
     /* o calendário vai para o mês do que se acabou de guardar */
     if(p.plannedAt) estado.mesPosts = POSTS.mesDe(p.plannedAt);
-    estado.postsMensagem = {ok:true, texto:pedir ? "Pedido de aprovação enviado." : "Rascunho guardado."};
+    estado.postsMensagem = {ok:true, texto:pedir === "aprovar" ? "Corrigido e aprovado."
+      : pedir ? "Pedido de aprovação enviado." : aprovador ? "Alterações guardadas; o post continua para aprovar." : "Rascunho guardado."};
     estado.postsAGravar = false;
     return lerPosts(true);
   }catch(x){
