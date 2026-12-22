@@ -109,7 +109,6 @@ function cartao(p, m, detalhe){
     + '<b>' + esc(nomeDoPost(p)) + '</b>'
     + '<p class="sub">' + esc(dataPt(p.plannedAt)) + (p.plannedAt ? ', ' + esc(horarioDe(p.brand || m.marca).hora) : '')
     + (m.hoje && p.plannedAt && String(p.plannedAt).slice(0, 10) < m.hoje && p.status !== "publicado" ? ' (a data passou)' : '')
-    + (p.kind ? ' · ' + esc(p.kind) : '')
     + (p.proposedBy ? ' · proposto por ' + esc(pessoa(p.proposedBy)) : '')
     + (p.approvedBy ? ' · aprovado por ' + esc(pessoa(p.approvedBy)) : '')
     + (p.publishedAt ? ' · publicado a ' + esc(dataPt(p.publishedAt)) : '') + '</p>'
@@ -167,9 +166,8 @@ function editor(m){
     + '</select>'
     + (e.projectRef ? '' : '<label for="post-assunto">Assunto</label>'
         + '<input type="text" id="post-assunto" value="' + esc(e.projectName || "") + '" placeholder="ex.: Natal">')
-    + '<label for="post-tipo">Tipo</label>'
-    + '<input type="text" id="post-tipo" list="post-tipos" value="' + esc(e.kind || "") + '">'
-    + '<datalist id="post-tipos"><option value="Imagem"><option value="Imagem/Desenho"><option value="Desenho"><option value="Foto obra"></datalist>'
+    /* sem «Tipo»: não fazia sentido haver (Diogo, 2026-12-22). O que um
+       post antigo tiver fica guardado, mas não se pede nem se mostra. */
     + '<label for="post-data">Data</label>'
     + '<input type="date" id="post-data" value="' + esc(String(e.plannedAt || "").slice(0, 10)) + '">'
     + '<label>Imagem</label>'
