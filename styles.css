@@ -481,3 +481,25 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .cal-lado .post-img{width:100%; height:auto; flex:none;}
   .cal-lado .post-img-vazia{aspect-ratio:4/3;}
 }
+
+/* os gastos por mês: a categoria fica quieta e os meses correm por baixo */
+.gastos-rolo{overflow-x:auto;margin:0 0 8px}
+.gastos{border-collapse:separate;border-spacing:0;width:100%;font-size:.86rem;font-variant-numeric:tabular-nums}
+.gastos th,.gastos td{padding:6px 9px;text-align:right;white-space:nowrap;border:0;border-top:1px solid var(--linha);background:var(--papel);font-weight:400}
+.gastos thead th{border-top:0;color:var(--muted);font-size:.78rem}
+.gastos th:first-child{position:sticky;left:0;z-index:1;text-align:left;white-space:normal;min-width:130px;max-width:210px}
+.gastos .ano{font-weight:600}
+.gastos .total th,.gastos .total td{font-weight:600;border-top:2px solid var(--linha)}
+.gastos .fora th{color:var(--muted);font-size:.78rem;padding-top:14px}
+.gastos .leve th,.gastos .leve td,.gastos span.leve{color:var(--muted);font-weight:400}
+
+/* App instalada no PC (Edge/Chrome) sem a barra de título do Windows: a
+   barra de cima da app passa a ser a da janela. Pedido do Diogo, 2026-12-22:
+   o «CO.RP» lá em cima, ao lado de minimizar, não servia para nada. Arrasta-
+   -se pela barra; os botões de minimizar e fechar ficam à direita, por cima,
+   e o que lá estava afasta-se deles. */
+@media (display-mode: window-controls-overlay){
+  .topo,.lado-topo{app-region:drag; -webkit-app-region:drag;}
+  .topo *,.lado-topo button{app-region:no-drag; -webkit-app-region:no-drag;}
+  .topo{padding-right:calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--esp));}
+}

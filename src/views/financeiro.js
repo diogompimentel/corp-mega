@@ -58,6 +58,62 @@ function porAnos(faturacao){
         }).join("") + '</details>').join("") + '</div>';
 }
 
+/* Os gastos do atelier: um ano por tabela, a categoria parada à esquerda e
+   os meses a correr por baixo do dedo. O total e a média vêm primeiro, que é
+   o que se vê sem arrastar. */
+const CURTOS = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const MES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto",
+             "setembro","outubro","novembro","dezembro"];
+const v = x => typeof x === "number" ? esc(euros(x)) : '<span class="leve">–</span>';
+
+export function gastosPorAno(anos){
+  return (anos || []).filter(a => a && a.months).sort((a, b) => b.year - a.year).map(a => {
+    const meses = Object.keys(a.months).sort();
+    const linhas = (a.categories || []).map(c => {
+      const por = {};
+      let total = 0;
+      meses.forEach(m => { const x = a.months[m][c.id]; if(typeof x === "number"){ por[m] = x; total += x; } });
+      return {nome:c.nome, gasto:c.gasto !== false, meses:por, total, media:total / meses.length};
+    }).filter(l => Object.keys(l.meses).length);
+    const soma = {};
+    let total = 0;
+    linhas.filter(l => l.gasto).forEach(l => {
+      total += l.total;
+      Object.keys(l.meses).forEach(m => { soma[m] = (soma[m] || 0) + l.meses[m]; });
+    });
+    return {ano:a.year, ate:a.through, meses, linhas,
+            total:{nome:"Total", meses:soma, total, media:total / meses.length}};
+  });
+}
+
+function blocoGastos(lista){
+  const anos = gastosPorAno(lista);
+  if(!anos.length) return "";
+  const ate = String(anos[0].ate || "");
+  const linha = (l, meses, classe) => '<tr' + (classe ? ' class="' + classe + '"' : '') + '>'
+    + '<th scope="row">' + esc(l.nome) + '</th><td class="ano">' + v(l.total) + '</td>'
+    + '<td class="ano">' + v(l.media) + '</td>'
+    + meses.map(m => '<td>' + v(l.meses[m]) + '</td>').join("") + '</tr>';
+  return '<h2>Gastos</h2><p class="meta">O que saiu da conta do banco, com IVA'
+    + (/^\d{4}-\d{2}$/.test(ate) ? ', até ' + MES[+ate.slice(5) - 1] + ' de ' + ate.slice(0, 4) : '')
+    + '.</p><div class="cartao faturacao">'
+    + anos.map((a, i) => {
+        const fora = a.linhas.filter(l => !l.gasto);
+        return '<details class="fat-ano"' + (i === 0 ? " open" : "") + '><summary class="fat-linha">'
+          + '<span class="fat-nome">' + esc(a.ano) + '</span><span class="fat-v">' + v(a.total.total)
+          + ' <span class="meta">· ' + esc(euros(a.total.media)) + ' por mês</span></span></summary>'
+          + '<div class="gastos-rolo"><table class="gastos"><thead><tr><th></th><th class="ano">Ano</th>'
+          + '<th class="ano">Média</th>' + a.meses.map(m => '<th>' + CURTOS[+m - 1] + '</th>').join("")
+          + '</tr></thead><tbody>'
+          + a.linhas.filter(l => l.gasto).map(l => linha(l, a.meses)).join("")
+          + linha(a.total, a.meses, "total")
+          + (fora.length ? '<tr class="fora"><th scope="row">Saiu, mas não é gasto</th><td></td><td></td>'
+              + a.meses.map(() => '<td></td>').join("") + '</tr>'
+              + fora.map(l => linha(l, a.meses, "leve")).join("") : "")
+          + '</tbody></table></div></details>';
+      }).join("") + '</div>';
+}
+
 export function render(modelo){
   modelo = modelo || {};
   const projetos = modelo.projetos || [];
@@ -88,7 +144,8 @@ export function render(modelo){
      eles, e 924.257 € sem data lê-se como o dinheiro de hoje. */
   return '<h1>Financeiro</h1>'
     + idadeDaFonte((modelo.frescura || {}).finance)
-    + porAnos(modelo.faturacao || [])
+    + porAnos((modelo.faturacao || []).filter(a => Array.isArray(a.documents)))
+    + blocoGastos(modelo.faturacao || [])
     + '<h2>Carteira</h2>'
     + '<div class="cartao"><table class="dinheiro"><tbody>'
     + linha("Honorários", honorarios)

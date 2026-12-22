@@ -147,7 +147,7 @@ async function juntarFinanceiro(hub, projetos){
           (meu.health || []).filter(h => (p.health || []).indexOf(h) < 0))
       });
     }),
-    faturacao:(finance || []).filter(f => f && Array.isArray(f.documents)),
+    faturacao:(finance || []).filter(f => f && (Array.isArray(f.documents) || f.months)),
     semAcesso:false
   };
 }
