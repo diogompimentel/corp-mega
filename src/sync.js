@@ -123,3 +123,13 @@ export function criarBootstrap({store, carregar}){
     return Object.assign({stale:false, lastSync:agora, erroAoGuardar}, novo);
   };
 }
+
+/* Uma mudança atualiza um item que já existe, ou cria um novo. Fechar uma
+   tarefa atualiza a tarefa. Um comando cria-se sempre: até 2026-12-22 o
+   «Estado» do projeto ia como comando mas era tratado como atualização,
+   procurava no Data Hub um comando que ainda não existia, falhava com «item
+   desaparecido», e nenhum estado mudado na app chegou alguma vez ao
+   projeto. */
+export function eAtualizacao(m){
+  return !!m && m.entity !== "Commands" && (m.type === "task.complete" || m.type === "project.state");
+}

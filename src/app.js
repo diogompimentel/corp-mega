@@ -5,7 +5,7 @@
    ======================================================================= */
 import {criarRouter} from "./router.js";
 import {criarStore} from "./store.js";
-import {criarSync, criarBootstrap, uuid} from "./sync.js";
+import {criarSync, criarBootstrap, uuid, eAtualizacao} from "./sync.js";
 import {porMarca} from "./marca.js";
 import {criarGraph} from "./graph.js";
 import {criarDataHub, descobrirSite, carregarCarteira, LISTAS_NECESSARIAS} from "./datahub.js";
@@ -1041,7 +1041,7 @@ async function arrancar(){
     estaOnline: () => navigator.onLine,
     enviar: async m => {
       if(!hub) throw new Error("sem ligação");
-      if(m.type === "task.complete" || m.type === "project.state"){
+      if(eAtualizacao(m)){
         const lista = m.entity;
         const alvo = await hub.get(lista, m.entityId || m.id);
         if(!alvo) throw new Error("item desaparecido");
