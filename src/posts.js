@@ -208,8 +208,38 @@ export function comTextos(post, textos){
 }
 /* Só o concelho, nunca a rua: a morada de uma casa de um cliente não se põe
    num post. A projeção escreve «rua, freguesia, concelho»; com uma parte só
-   não se sabe qual é, e pergunta-se. A fase do processo também não sai: é
-   assunto do cliente e da câmara. */
+   não se sabe qual é, e pergunta-se.
+
+   Na CO.RP cada rede tem a sua regra (Diogo, 2026-12-22):
+     · Instagram — a frase comum, os créditos e as hashtags;
+     · Facebook — mais artístico: uma linha sobre a imagem, que só quem a
+       escolheu sabe escrever, e a frase em linhas curtas;
+     · LinkedIn — o estado do projeto. A fase que a app conhece é calculada
+       das pastas e pode estar atrás (o Beato aparecia em execução já pronto
+       para obra): vai como sugestão entre parêntesis retos, para confirmar,
+       nunca como facto;
+     · Google — só factos, sem hashtags nem publicidade.
+   O nome não se repete por cima quando a frase já o traz, e as hashtags
+   escritas na frase não se duplicam. */
+const FASE_EM_INGLES = {
+  "estudo-previo":"concept design", "pip":"feasibility request (PIP)", "licenciamento":"licensing",
+  "execucao":"construction documents", "assistencia-tecnica":"under construction",
+  "entregue-concluido":"completed"
+};
+const MAOS = [[/@opere\.visual/gi, "OPERE"], [/@corp\.arquitetos/gi, "CO.RP ARQUITETOS"]];
+function semHashtags(t){ return String(t || "").replace(/(^|\s)#[^\s#]+/g, "$1").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim(); }
+function hashtagsDe(t){ return (String(t || "").match(/#[^\s#.,;!?]+/g) || []); }
+function semArrobas(t){ return MAOS.reduce((s, [re, nome]) => s.replace(re, nome), String(t || "")); }
+function unicas(l){ return l.filter((v, i, a) => a.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i); }
+function juntar(blocos){ return blocos.filter(b => String(b || "").trim()).join("\n\n"); }
+function curto(t, max){
+  t = String(t || "").replace(/\s+/g, " ").trim();
+  if(t.length <= max) return t;
+  const frases = t.match(/[^.!?]+[.!?]+/g) || [];
+  let out = "";
+  for(const f of frases){ if((out + f).trim().length > max) break; out += f; }
+  return (out.trim() || t.slice(0, max).replace(/\s+\S*$/, "") + "…");
+}
 export function textosSugeridos(PUB, {projeto, assunto, marca, tipo, frase}){
   const p = projeto || {};
   const falta = o => "[falta: " + o + "]";
@@ -217,7 +247,29 @@ export function textosSugeridos(PUB, {projeto, assunto, marca, tipo, frase}){
   const meta = {projeto:nomeLimpo(p.name || p.folderRef || assunto) || falta("nome do projeto"), tipo:tipo || ""};
   if(projeto && marca !== "opere")
     meta.local = partes.length >= 2 ? partes[partes.length - 1] : falta("concelho");
-  return PUB.gerarVersoes(frase || "", marca === "opere" ? "opere" : "corp", meta);
+  if(marca === "opere") return PUB.gerarVersoes(frase || "", "opere", meta);
+
+  const casa = ((PUB.PERFIS_EDITORIAIS || {}).corp || {}).hashtags
+    || ["#architecture", "#portuguesearchitecture", "#corparquitetos", "#architecturedesign", "#design"];
+  const corpo = semHashtags(frase);
+  const doNome = String(meta.projeto).toLowerCase();
+  /* sem frase, uma linha com o nome e o sítio; com frase, a frase manda */
+  const base = corpo || (meta.projeto + (meta.local ? ", " + meta.local : "") + ".");
+  const comNome = corpo && corpo.toLowerCase().indexOf(doNome) < 0 && !/^\[falta/.test(meta.projeto)
+    ? meta.projeto + (meta.local && !/^\[falta/.test(meta.local) ? ", " + meta.local : "") : "";
+  const tagsFrase = hashtagsDe(frase);
+  const texto = semArrobas(base);
+  const faseApp = FASE_EM_INGLES[p.phase] || p.phaseLabel || "";
+  return {
+    instagram:juntar([comNome, base, unicas(tagsFrase.length ? tagsFrase : casa).slice(0, 8).join(" ")]),
+    facebook:juntar([falta("uma linha sobre a imagem") + "\n" + (comNome ? comNome + "\n" : "")
+                       + texto.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean).slice(0, 3).join("\n"),
+                     "#corparquitetos #architecture"]),
+    linkedin:juntar([projeto ? falta("estado do projeto" + (faseApp ? " (a app diz: " + faseApp + ")" : "")) : "",
+                     (comNome ? comNome + ". " : "") + texto,
+                     unicas(["#architecture", "#portuguesearchitecture", "#corparquitetos"]).join(" ")]),
+    google:curto(semArrobas(semHashtags((comNome ? comNome + ". " : "") + base)).replace(/\s*\n+\s*/g, " "), 300)
+  };
 }
 /* Marca uma rede como publicada. O post só passa a publicado quando saiu em
    todas: até lá continua em «por publicar», a dizer o que falta. */
