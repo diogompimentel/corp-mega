@@ -159,6 +159,15 @@ export const REDES = {
   google:{nome:"Google", abrir:"https://business.google.com/"}
 };
 const REDES_DA_MARCA = {corp:["instagram", "facebook", "linkedin", "google"], opere:["instagram"]};
+/* Um post de um concurso guarda «Concursos/<pasta>» como referência: as
+   imagens ficam numa pasta própria e o nome vem da lista do NAS. */
+export const PREFIXO_CONCURSO = "Concursos/";
+export function refDoConcurso(c){ return PREFIXO_CONCURSO + c.ref; }
+export function concursoDoRef(concursos, ref){
+  if(!ref || String(ref).indexOf(PREFIXO_CONCURSO) !== 0) return null;
+  const pasta = String(ref).slice(PREFIXO_CONCURSO.length);
+  return (concursos || []).filter(c => c && c.ref === pasta)[0] || {ref:pasta, name:pasta.replace(/^\d+\.\s*/, "")};
+}
 export function redesDe(marca){ return REDES_DA_MARCA[marca === "opere" ? "opere" : "corp"]; }
 export function textoDaRede(post, rede){
   return rede === "instagram" ? String(post.caption || "") : String((post.texts || {})[rede] || "");

@@ -41,7 +41,7 @@ const estado = {
      lida ao entrar no ecrã e nunca guardada em cache. As imagens vivem na biblioteca do site do Data Hub, em
      «Publicacoes/Imagens/<pasta do projeto>». */
   posts:null, postsALer:false, postsAGravar:false, postsMensagem:null, postEditando:null,
-  imagensPorProjeto:{}, miniaturas:{}, grandes:{}, postAberto:null, mesPosts:null,
+  imagensPorProjeto:{}, miniaturas:{}, grandes:{}, postAberto:null, mesPosts:null, concursos:[],
   /* até se saber se há sessão, não se pede a ninguém que a inicie */
   aLigar:true,
   /* Por omissão não se vê o financeiro: o silêncio fecha a porta, não a
@@ -188,7 +188,8 @@ function pintar(){
     html += verPosts({posts:estado.posts, eu:estado.utilizador && estado.utilizador.upn,
                   aLer:estado.postsALer, aGravar:estado.postsAGravar,
                   mensagem:estado.postsMensagem, editando:estado.postEditando,
-                  projetos:estado.projetos, miniaturas:estado.miniaturas, grandes:estado.grandes,
+                  projetos:estado.projetos, concursos:estado.marca === "corp" ? estado.concursos : [],
+                  miniaturas:estado.miniaturas, grandes:estado.grandes,
                   aberto:estado.postAberto, marca:estado.marca,
                   mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar});
   else if(r.nome === "pesquisa")
@@ -552,8 +553,19 @@ function aoTopo(){ window.scrollTo(0, 0); }
 const SEM_PROJETO = "Sem projeto";
 function pastaDoPost(e){ return (e && e.projectRef) || SEM_PROJETO; }
 function nomeDoProjeto(ref){
+  const c = POSTS.concursoDoRef(estado.concursos, ref);
+  if(c) return c.name;
   const p = estado.projetos.filter(x => x.folderRef === ref)[0];
   return p ? (p.name || p.folderRef) : ref;
+}
+/* As pastas de «03. Concursos», publicadas pelo NAS em «AppMeta». Sem elas
+   a lista do post mostra só os projetos, como antes. */
+async function lerConcursos(){
+  try{
+    const meta = (await hub.list("AppMeta")) || [];
+    const item = meta.filter(m => (m.Key || m.key) === "competitions")[0];
+    estado.concursos = item ? JSON.parse(item.Value || item.value || "[]") : [];
+  }catch(e){ /* sem a nota, sem concursos */ }
 }
 /* «guardarMensagem» quando a leitura vem a seguir a uma escrita: apagar
    ali o «Aprovado.» deixava quem carregou no botão sem resposta. */
@@ -561,7 +573,7 @@ async function lerPosts(guardarMensagem){
   if(!hub) return;
   estado.postsALer = true; if(!guardarMensagem) estado.postsMensagem = null; pintar();
   try{
-    const itens = await hub.list("Posts");
+    const [itens] = await Promise.all([hub.list("Posts"), lerConcursos()]);
     estado.posts = itens.map(POSTS.doItem).filter(p => !p.brand || p.brand === estado.marca);
     await Promise.all(estado.posts.filter(p => p.imageId && p.status !== "publicado")
       .map(p => miniatura(p.imageId)));

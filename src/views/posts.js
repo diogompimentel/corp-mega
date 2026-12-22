@@ -9,7 +9,7 @@
 import {esc} from "../formato.js";
 import {ROTULO, acoesPossiveis, porSeccao, podeRemarcar, podeApagar,
         calendarioDoMes, mesDe, eDiaDePost, horarioDe,
-        REDES, redesDe, textoDaRede} from "../posts.js";
+        REDES, redesDe, textoDaRede, refDoConcurso} from "../posts.js";
 
 function dataPt(s){
   if(!s) return "sem data";
@@ -144,6 +144,12 @@ function editor(m){
     + (m.projetos || []).map(p => '<option value="' + esc(p.folderRef) + '"'
         + (p.folderRef === e.projectRef ? ' selected' : '') + '>'
         + esc(nomeLimpo(p.name || p.folderRef)) + '</option>').join("")
+    + ((m.concursos || []).length
+        ? '<optgroup label="Concursos">' + m.concursos.map(c => {
+            const ref = refDoConcurso(c);
+            return '<option value="' + esc(ref) + '"' + (ref === e.projectRef ? ' selected' : '') + '>'
+              + esc((c.entity ? c.entity + " · " : "") + c.name) + '</option>';
+          }).join("") + '</optgroup>' : '')
     + '</select>'
     + (e.projectRef ? '' : '<label for="post-assunto">Assunto</label>'
         + '<input type="text" id="post-assunto" value="' + esc(e.projectName || "") + '" placeholder="ex.: Natal">')
