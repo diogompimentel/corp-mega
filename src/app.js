@@ -192,7 +192,7 @@ function pintar(){
                   miniaturas:estado.miniaturas, grandes:estado.grandes,
                   aberto:estado.postAberto, marca:estado.marca,
                   mes:estado.mesPosts, hoje:hojeLocal(), aLigar:estado.aLigar, semSessao:!hub && !estado.aLigar,
-                  pessoas:estado.pessoas});
+                  pessoas:estado.pessoas, verImagem:estado.verImagem});
   else if(r.nome === "pesquisa")
     html += verPesquisa({consulta:estado.consulta,
                          resultados:procurar(estado.indice, estado.consulta, 30)});
@@ -340,6 +340,17 @@ async function executar(acao, dados){
       return pintar();
     }
     if(acao === "cal-hoje"){ estado.mesPosts = null; return pintar(); }
+    if(acao === "ver-imagem"){
+      const p = porIdDoPost(dados.item), lista = POSTS.imagensDoPost(p);
+      const n = Number(dados.rede) || 0;
+      if(!p || n < 0 || n >= lista.length) return;
+      estado.verImagem = {post:p.id, n};
+      pintar();
+      /* a de 1600 px pode ainda não ter vindo: pede-se e volta-se a pintar */
+      if(!estado.grandes[lista[n].id]){ await miniatura(lista[n].id, true); pintar(); }
+      return;
+    }
+    if(acao === "fechar-imagem"){ estado.verImagem = null; return pintar(); }
     if(acao === "post-anular") return anularData();
     if(acao === "post-remarcar") return remarcarPost(dados.item);
     if(acao === "post-apagar") return apagarPost(dados.item);
@@ -688,8 +699,8 @@ function guardarImagens(id, t){
   if(media) estado.miniaturas[id] = media;
   if(grande) estado.grandes[id] = grande;
 }
-async function miniatura(id){
-  if(!id || estado.miniaturas[id]) return;
+async function miniatura(id, grande){
+  if(!id || (grande ? estado.grandes[id] : estado.miniaturas[id])) return;
   try{
     const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(id) + "/thumbnails?$select=large,c1600x1600");
     guardarImagens(id, (r.value || [])[0] || {});
@@ -926,6 +937,19 @@ ligarArrasto({
   largar:(tipo, id, dia) => porNoDia(id, dia)
 });
 document.addEventListener("keydown", ev => {
+  /* com uma imagem em grande, as setas passam e o Escape fecha só a imagem */
+  if(estado.verImagem){
+    const p = porIdDoPost(estado.verImagem.post), total = POSTS.imagensDoPost(p).length;
+    if(ev.key === "Escape"){ estado.verImagem = null; return pintar(); }
+    const passo = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
+    const n = estado.verImagem.n + passo;
+    if(passo && n >= 0 && n < total){
+      estado.verImagem = {post:estado.verImagem.post, n}; pintar();
+      const id = POSTS.imagensDoPost(p)[n].id;
+      if(!estado.grandes[id]) miniatura(id, true).then(pintar);
+    }
+    return;
+  }
   if(ev.key !== "Escape" || !estado.postAberto || document.querySelector("[data-ok]")) return;
   estado.postAberto = null; pintar();
 });

@@ -110,10 +110,35 @@ function redes(p, m, detalhe){
   }).join("");
 }
 
+/* Quem aprova tem de ver a imagem a sério, não uma miniatura de 56 px
+   (Diogo, 2026-12-22): cada imagem do post abre em grande. */
+function verGrande(p, n, html){
+  return '<button type="button" class="post-ver" data-acao="ver-imagem" data-item="' + esc(p.id)
+    + '" data-rede="' + n + '" aria-label="Ver a imagem ' + (n + 1) + ' em grande">' + html + '</button>';
+}
+export function visor(m){
+  const v = m.verImagem;
+  if(!v) return "";
+  const p = (m.posts || []).filter(x => x.id === v.post)[0];
+  const lista = p ? imagensDoPost(p) : [];
+  if(!lista.length) return "";
+  const n = Math.max(0, Math.min(v.n, lista.length - 1)), i = lista[n];
+  const url = (m.grandes || {})[i.id] || (m.miniaturas || {})[i.id];
+  return '<div class="visor" role="dialog" aria-modal="true" aria-label="' + esc(nomeDoPost(p)) + ', imagem ' + (n + 1) + ' de ' + lista.length + '">'
+    + (url ? '<img src="' + esc(url) + '" alt="' + esc(i.name || "") + '">' : '<p class="sub">a carregar a imagem…</p>')
+    + '<div class="visor-barra">'
+    + '<button type="button" class="acao" data-acao="ver-imagem" data-item="' + esc(p.id) + '" data-rede="' + (n - 1) + '"' + (n === 0 ? ' disabled' : '') + ' aria-label="Imagem anterior">‹</button>'
+    + '<span>' + (n + 1) + ' / ' + lista.length + '</span>'
+    + '<button type="button" class="acao" data-acao="ver-imagem" data-item="' + esc(p.id) + '" data-rede="' + (n + 1) + '"' + (n === lista.length - 1 ? ' disabled' : '') + ' aria-label="Imagem seguinte">›</button>'
+    + '<button type="button" class="acao acao-forte" data-acao="fechar-imagem">Fechar</button>'
+    + '</div></div>';
+}
+
 function cartao(p, m, detalhe){
   const acoes = acoesPossiveis(p, m.eu);
   return '<li class="post">'
-    + imagem((m.grandes || {})[p.imageId] || (m.miniaturas || {})[p.imageId], p.imageName)
+    + (p.imageId ? verGrande(p, 0, imagem((m.grandes || {})[p.imageId] || (m.miniaturas || {})[p.imageId], p.imageName))
+                 : imagem(null, ""))
     + '<div class="post-corpo">'
     + '<span class="etiq etiq-' + esc(p.status) + '">' + esc(ROTULO[p.status] || p.status) + '</span>'
     + '<b>' + esc(nomeDoPost(p)) + '</b>'
@@ -126,7 +151,7 @@ function cartao(p, m, detalhe){
     + redes(p, m, detalhe)
     + (imagensDoPost(p).length > 1
         ? '<p class="sub">' + imagensDoPost(p).length + ' imagens, por esta ordem.</p><div class="post-tira">'
-          + imagensDoPost(p).map(i => imagem((m.miniaturas || {})[i.id], i.name)).join("") + '</div>' : '')
+          + imagensDoPost(p).map((i, n) => verGrande(p, n, imagem((m.miniaturas || {})[i.id], i.name))).join("") + '</div>' : '')
     + (p.status === "aprovado" && p.imageId
         ? '<div class="acoes">' + imagensDoPost(p).map((i, n, l) => '<button type="button" class="acao" data-acao="descarregar-imagem-post" data-item="'
             + esc(p.id) + '" data-rede="' + n + '">Descarregar imagem' + (l.length > 1 ? ' ' + (n + 1) : '') + '</button>').join("")
@@ -283,5 +308,5 @@ export function render(m){
   h += seccao("Aprovados — por publicar", s.publicar, m, "Nenhum aprovado por publicar.");
   h += seccao("Em preparação", s.meus, m, "Nenhum post em preparação.");
   h += historico(m.posts);
-  return h;
+  return h + visor(m);
 }
