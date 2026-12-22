@@ -44,7 +44,7 @@ export function criarSync({store, estaOnline, enviar, aoMudarEstado}){
        chegar primeiro, senão o servidor recebe uma conclusão de algo que
        ainda não existe. */
     const fila = (await store.getAll("outbox"))
-      .filter(m => m.status !== "conflict")
+      .filter(m => m.status !== "conflict" && m.status !== "failed")
       .sort((a, b) => String(a.criadaEm).localeCompare(String(b.criadaEm)));
 
     let enviadas = 0;
@@ -61,6 +61,15 @@ export function criarSync({store, estaOnline, enviar, aoMudarEstado}){
             status:"conflict", erro:String(e.message || e)}));
           continue;
         }
+        /* Uma recusa que não passa com o tempo (o Data Hub diz que o pedido
+           está errado, ou o item não existe) ficava à cabeça da fila e
+           prendia tudo o que vinha atrás, para sempre. Fica marcada, à vista,
+           e a fila continua. */
+        if(falhaDeVez(e)){
+          await store.put("outbox", Object.assign({}, m, {
+            status:"failed", erro:String((e && e.message) || e)}));
+          continue;
+        }
         /* Erro de rede: pára aqui e mantém a ordem para a próxima vez. */
         avisar("erro");
         break;
@@ -73,9 +82,14 @@ export function criarSync({store, estaOnline, enviar, aoMudarEstado}){
 
   async function pendentes(){
     const fila = await store.getAll("outbox");
+    const porEnviar = fila.filter(m => m.status !== "conflict" && m.status !== "failed");
     return {
       total:fila.length,
-      conflitos:fila.filter(m => m.status === "conflict").length
+      conflitos:fila.filter(m => m.status === "conflict").length,
+      falhadas:fila.filter(m => m.status === "failed").map(m => ({tipo:m.type, erro:m.erro, criadaEm:m.criadaEm})),
+      /* a mais antiga por enviar: uma ação parada há um dia é um problema,
+         mesmo que a rede pareça estar bem */
+      maisAntiga:porEnviar.map(m => m.criadaEm).sort()[0] || null
     };
   }
 
@@ -132,4 +146,20 @@ export function criarBootstrap({store, carregar}){
    projeto. */
 export function eAtualizacao(m){
   return !!m && m.entity !== "Commands" && (m.type === "task.complete" || m.type === "project.state");
+}
+
+/* Uma recusa definitiva: o Data Hub responde que o pedido está errado (4xx),
+   ou quem envia diz que não há como (o item a atualizar não existe). Sessão
+   expirada (401), tempo esgotado (408) e excesso de pedidos (429) passam
+   com o tempo, e esperam na fila. */
+export function falhaDeVez(e){
+  if(!e) return false;
+  if(e.permanente) return true;
+  const s = Number(e.status);
+  return s >= 400 && s < 500 && [401, 408, 429].indexOf(s) < 0;
+}
+/* Há quanto tempo, em horas, está parada a ação mais antiga. */
+export function horasParada(maisAntiga, agora){
+  if(!maisAntiga) return 0;
+  return Math.max(0, (Date.parse(agora || new Date().toISOString()) - Date.parse(maisAntiga)) / 3600000);
 }

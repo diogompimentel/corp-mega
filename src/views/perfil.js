@@ -73,7 +73,13 @@ export function render(modelo){
     + (modelo.lastSync ? " · última às " + esc(String(modelo.lastSync).slice(11, 16)) : "")
     + '</p>'
     + (pendentes
-        ? '<p class="meta">' + pendentes + ' ação(ões) por enviar.</p>' : '')
+        ? '<p class="meta">' + pendentes + ' ação(ões) por enviar'
+          + (modelo.paradaHa >= 24 ? ', a mais antiga há ' + Math.floor(modelo.paradaHa / 24) + ' dia(s)' : '') + '.</p>' : '')
+    + ((modelo.falhadas || []).length
+        ? '<p class="erro">' + modelo.falhadas.length + ' ação(ões) não seguiram: o Data Hub recusou-as. '
+          + 'Ficam guardadas neste aparelho.</p><ul class="lista-simples">'
+          + modelo.falhadas.slice(0, 5).map(f => '<li>' + esc(f.tipo || "?") + ' · ' + esc(String(f.criadaEm || "").slice(0, 10))
+              + ' · ' + esc(String(f.erro || "").slice(0, 120)) + '</li>').join("") + '</ul>' : '')
     + (conflitos
         ? '<p class="erro">' + conflitos + ' ação(ões) em conflito: foram alteradas noutro '
           + 'sítio depois de as ter escrito. Nenhuma se perdeu.</p>' : '')

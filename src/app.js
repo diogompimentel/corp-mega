@@ -5,7 +5,7 @@
    ======================================================================= */
 import {criarRouter} from "./router.js";
 import {criarStore} from "./store.js";
-import {criarSync, criarBootstrap, uuid, eAtualizacao} from "./sync.js";
+import {criarSync, criarBootstrap, uuid, eAtualizacao, horasParada} from "./sync.js";
 import {porMarca} from "./marca.js";
 import {criarGraph} from "./graph.js";
 import {criarDataHub, descobrirSite, carregarCarteira, LISTAS_NECESSARIAS} from "./datahub.js";
@@ -199,6 +199,7 @@ function pintar(){
     html += verPerfil({utilizador:estado.utilizador, estado:estado.sync,
                        lastSync:estado.lastSync,
                        pendentes:estado.pendentes, conflitos:estado.conflitos,
+                       falhadas:estado.falhadas, paradaHa:estado.paradaHa,
                        fontes:estado.fontes, fontesEmFalta:estado.fontesEmFalta,
                        frescura:estado.frescura || {},
                        financeiro:estado.financeiro});
@@ -230,6 +231,8 @@ function marcarNavegacao(rota){
     const dito = estado.aLer || (estado.aLigar && !estado.erro) ? ["a-sincronizar", "a atualizar…"]
       : semSessao ? ["erro", "sem sessão"]
       : estado.stale ? (navigator.onLine ? ["offline", "não atualizou"] : ["offline", "sem rede"])
+      : (estado.falhadas || []).length ? ["erro", estado.falhadas.length + " não seguiram"]
+      : estado.paradaHa >= 24 ? ["erro", "por enviar há " + Math.floor(estado.paradaHa / 24) + " dia(s)"]
       : [estado.sync, estado.pendentes ? estado.pendentes + " por enviar" : ""];
     s.setAttribute("data-estado", dito[0]);
     s.textContent = dito[1];
@@ -566,7 +569,9 @@ async function actualizarPendentes(){
   const p = await sync.pendentes();
   estado.pendentes = p.total;
   estado.conflitos = p.conflitos;
-  estado.sync = p.conflitos ? "erro" : (p.total ? "a-sincronizar" : "ok");
+  estado.falhadas = p.falhadas || [];
+  estado.paradaHa = horasParada(p.maisAntiga);
+  estado.sync = p.conflitos || estado.falhadas.length || estado.paradaHa >= 24 ? "erro" : (p.total ? "a-sincronizar" : "ok");
 }
 
 
@@ -1053,7 +1058,7 @@ async function arrancar(){
       if(eAtualizacao(m)){
         const lista = m.entity;
         const alvo = await hub.get(lista, m.entityId || m.id);
-        if(!alvo) throw new Error("item desaparecido");
+        if(!alvo){ const e = new Error("o item a atualizar não existe no Data Hub"); e.permanente = true; throw e; }
         return hub.atualizar(lista, alvo.__itemId, m.payload, m.baseVersion || alvo.__etag);
       }
       return hub.criar(m.entity, m.payload);
