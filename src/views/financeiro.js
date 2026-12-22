@@ -73,16 +73,21 @@ export function gastosPorAno(anos){
       const por = {};
       let total = 0;
       meses.forEach(m => { const x = a.months[m][c.id]; if(typeof x === "number"){ por[m] = x; total += x; } });
-      return {nome:c.nome, gasto:c.gasto !== false, meses:por, total, media:total / meses.length};
+      /* fixo, de projeto ou fora; o que foi publicado antes não o dizia */
+      const grupo = c.grupo || (c.gasto === false ? "fora" : (c.id === "parceiros" ? "projeto" : "fixo"));
+      return {nome:c.nome, grupo, meses:por, total, media:total / meses.length};
     }).filter(l => Object.keys(l.meses).length);
-    const soma = {};
-    let total = 0;
-    linhas.filter(l => l.gasto).forEach(l => {
-      total += l.total;
-      Object.keys(l.meses).forEach(m => { soma[m] = (soma[m] || 0) + l.meses[m]; });
-    });
+    const somar = (nome, grupos) => {
+      const soma = {};
+      let total = 0;
+      linhas.filter(l => grupos.includes(l.grupo)).forEach(l => {
+        total += l.total;
+        Object.keys(l.meses).forEach(m => { soma[m] = (soma[m] || 0) + l.meses[m]; });
+      });
+      return {nome, meses:soma, total, media:total / meses.length};
+    };
     return {ano:a.year, ate:a.through, meses, linhas,
-            total:{nome:"Total", meses:soma, total, media:total / meses.length}};
+            fixo:somar("Gastos fixos", ["fixo"]), total:somar("Total com os projetos", ["fixo", "projeto"])};
   });
 }
 
@@ -98,18 +103,23 @@ function blocoGastos(lista){
     + (/^\d{4}-\d{2}$/.test(ate) ? ', até ' + MES[+ate.slice(5) - 1] + ' de ' + ate.slice(0, 4) : '')
     + '.</p><div class="cartao faturacao">'
     + anos.map((a, i) => {
-        const fora = a.linhas.filter(l => !l.gasto);
+        const de = g => a.linhas.filter(l => l.grupo === g);
+        const titulo = x => '<tr class="fora"><th scope="row">' + x + '</th><td></td><td></td>'
+          + a.meses.map(() => '<td></td>').join("") + '</tr>';
+        const projeto = de("projeto"), fora = de("fora");
         return '<details class="fat-ano"' + (i === 0 ? " open" : "") + '><summary class="fat-linha">'
-          + '<span class="fat-nome">' + esc(a.ano) + '</span><span class="fat-v">' + v(a.total.total)
-          + ' <span class="meta">· ' + esc(euros(a.total.media)) + ' por mês</span></span></summary>'
+          + '<span class="fat-nome">' + esc(a.ano) + '</span><span class="fat-v">fixos ' + v(a.fixo.total)
+          + ' <span class="meta">· ' + esc(euros(a.fixo.media)) + ' por mês</span></span></summary>'
           + '<div class="gastos-rolo"><table class="gastos"><thead><tr><th></th><th class="ano">Ano</th>'
           + '<th class="ano">Média</th>' + a.meses.map(m => '<th>' + CURTOS[+m - 1] + '</th>').join("")
           + '</tr></thead><tbody>'
-          + a.linhas.filter(l => l.gasto).map(l => linha(l, a.meses)).join("")
-          + linha(a.total, a.meses, "total")
-          + (fora.length ? '<tr class="fora"><th scope="row">Saiu, mas não é gasto</th><td></td><td></td>'
-              + a.meses.map(() => '<td></td>').join("") + '</tr>'
-              + fora.map(l => linha(l, a.meses, "leve")).join("") : "")
+          + de("fixo").map(l => linha(l, a.meses)).join("")
+          + linha(a.fixo, a.meses, "total")
+          /* Os parceiros dependem do trabalho de cada projeto: somados aos
+             fixos, um ano com mais obra parecia um atelier mais caro. */
+          + (projeto.length ? titulo("De cada projeto") + projeto.map(l => linha(l, a.meses)).join("")
+              + linha(a.total, a.meses, "total") : "")
+          + (fora.length ? titulo("Saiu, mas não é gasto") + fora.map(l => linha(l, a.meses, "leve")).join("") : "")
           + '</tbody></table></div></details>';
       }).join("") + '</div>';
 }
