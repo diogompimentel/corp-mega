@@ -99,9 +99,9 @@ function blocoGastos(lista){
     + '<th scope="row">' + esc(l.nome) + '</th><td class="ano">' + v(l.total) + '</td>'
     + '<td class="ano">' + v(l.media) + '</td>'
     + meses.map(m => '<td>' + v(l.meses[m]) + '</td>').join("") + '</tr>';
-  return '<h2>Gastos</h2><p class="meta">O que saiu da conta do banco, com IVA'
+  return '<h2>Gastos</h2><p class="meta">O que saiu da conta do banco'
     + (/^\d{4}-\d{2}$/.test(ate) ? ', até ' + MES[+ate.slice(5) - 1] + ' de ' + ate.slice(0, 4) : '')
-    + '.</p><div class="cartao faturacao">'
+    + '. Contabilidade, luz, internet, programas e equipamento sem o IVA, que o atelier recupera.</p><div class="cartao faturacao">'
     + anos.map((a, i) => {
         const de = g => a.linhas.filter(l => l.grupo === g);
         const titulo = x => '<tr class="fora"><th scope="row">' + x + '</th><td></td><td></td>'
