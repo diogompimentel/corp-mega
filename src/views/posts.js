@@ -79,7 +79,7 @@ function calendario(m){
 
 /* O texto de cada rede, dobrado menos o primeiro. Num post aprovado, cada
    rede leva os três passos: copiar, abrir, dizer que saiu. */
-function redes(p, m){
+function redes(p, m, detalhe){
   const lista = redesDe(p.brand || m.marca);
   const saiu = p.published || {};
   return lista.map((r, n) => {
@@ -87,7 +87,9 @@ function redes(p, m){
     const bot = (a, t, forte) => '<button type="button" class="acao' + (forte ? ' acao-forte' : '') + '" data-acao="' + a
       + '" data-item="' + esc(p.id) + '" data-rede="' + r + '"' + (m.aGravar ? ' disabled' : '') + '>' + esc(t) + '</button>';
     const texto = textoDaRede(p, r);
-    return '<details class="mais"' + (n === 0 && lista.length === 1 || (p.status === "aprovado" && !feito && r === lista.filter(x => !saiu[x])[0]) ? ' open' : '') + '>'
+    /* no painel ao lado o texto da primeira rede vem já à vista: abrir o
+       post é para o ler (pedido do Diogo, 2026-12-22) */
+    return '<details class="mais"' + (n === 0 && (detalhe || lista.length === 1) || (p.status === "aprovado" && !feito && r === lista.filter(x => !saiu[x])[0]) ? ' open' : '') + '>'
       + '<summary>' + esc(REDES[r].nome) + (feito ? ' · publicado' : (texto.trim() ? '' : ' · sem texto')) + '</summary>'
       + '<pre class="post-texto">' + esc(texto) + '</pre>'
       + (p.status === "aprovado" && !feito
@@ -98,7 +100,7 @@ function redes(p, m){
   }).join("");
 }
 
-function cartao(p, m){
+function cartao(p, m, detalhe){
   const acoes = acoesPossiveis(p, m.eu);
   return '<li class="post">'
     + imagem((m.grandes || {})[p.imageId] || (m.miniaturas || {})[p.imageId], p.imageName)
@@ -112,7 +114,7 @@ function cartao(p, m){
     + (p.approvedBy ? ' · aprovado por ' + esc(pessoa(p.approvedBy)) : '')
     + (p.publishedAt ? ' · publicado a ' + esc(dataPt(p.publishedAt)) : '') + '</p>'
     + (p.comment ? '<p class="post-comentario">«' + esc(p.comment) + '»</p>' : '')
-    + redes(p, m)
+    + redes(p, m, detalhe)
     + (p.status === "aprovado" && p.imageId
         ? '<div class="acoes"><button type="button" class="acao" data-acao="descarregar-imagem-post" data-item="' + esc(p.id) + '">Descarregar imagem</button></div>' : '')
     + (acoes.length ? '<div class="acoes">' + acoes.filter(a => a !== "publicar").map(a =>
@@ -158,6 +160,9 @@ function editor(m){
             + (i.id === e.imageId ? 'true' : 'false') + '" aria-label="' + esc(i.name) + '">'
             + imagem(i.thumb, i.name) + '</button>').join("") + '</div>'
         : '<p class="sub">' + (e.projectRef ? 'Sem imagens deste projeto. Envie uma do computador ou do telemóvel.' : 'Escolha o projeto para ver as imagens dele, ou envie uma.') + '</p>')
+    /* uma imagem escolhida também se tira: carregar outra vez nela ou aqui
+       (pedido do Diogo, 2026-12-22). O ficheiro fica na pasta; só sai do post. */
+    + (e.imageId ? '<div class="acoes"><button type="button" class="acao" data-acao="post-tirar-imagem">Tirar a imagem</button></div>' : '')
     + '<label for="post-ficheiro">Ou enviar outra imagem</label>'
     + '<input type="file" id="post-ficheiro" accept="image/*" data-campo="post-ficheiro">'
     + '<label for="post-frase">Uma frase em inglês (entra em todas as redes)</label>'
@@ -196,7 +201,7 @@ export function render(m){
   const aberto = m.posts.filter(p => p.id === m.aberto)[0];
   h += '<div class="cal-zona' + (aberto ? ' com-post' : '') + '"><div>' + calendario(m) + '</div>'
     + (aberto ? '<div class="cal-lado"><button type="button" class="acao cal-fechar" data-acao="post-abrir" data-item="'
-        + esc(aberto.id) + '">Fechar</button><ul class="posts cal-detalhe">' + cartao(aberto, m) + '</ul></div>' : '') + '</div>';
+        + esc(aberto.id) + '">Fechar</button><ul class="posts cal-detalhe">' + cartao(aberto, m, true) + '</ul></div>' : '') + '</div>';
   h += seccao("Para aprovar por si", s.aprovar, m, "Nada à espera da sua aprovação.");
   h += seccao("Aprovados — por publicar", s.publicar, m, "Nenhum aprovado por publicar.");
   h += seccao("Em preparação", s.meus, m, "Nenhum post em preparação.");

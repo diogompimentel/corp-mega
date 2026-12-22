@@ -478,7 +478,8 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .cal-zona.com-post{display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:22px; align-items:start;}
   .cal-lado{position:sticky; top:78px; margin-top:18px; max-height:calc(100vh - 96px); overflow:auto;}
   .cal-lado .post{flex-direction:column;}
-  .cal-lado .post-img{width:100%; height:auto; flex:none;}
+  /* a imagem não empurra o texto para fora do ecrã */
+  .cal-lado .post-img{width:100%; height:auto; max-height:240px; object-fit:contain; flex:none;}
   .cal-lado .post-img-vazia{aspect-ratio:4/3;}
 }
 

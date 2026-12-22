@@ -335,7 +335,14 @@ async function executar(acao, dados){
     if(acao === "post-apagar") return apagarPost(dados.item);
     if(acao === "post-editar") return abrirPost(dados.item);
     if(acao === "post-fechar"){ estado.postEditando = null; return pintar(); }
-    if(acao === "post-escolher-imagem"){ lerEditor(); estado.postEditando.imageId = dados.item; return pintar(); }
+    if(acao === "post-escolher-imagem"){
+      lerEditor(); const e = estado.postEditando;
+      if(e.imageId === dados.item){ e.imageId = null; e.imageName = null; } else e.imageId = dados.item;
+      return pintar();
+    }
+    if(acao === "post-tirar-imagem"){
+      lerEditor(); estado.postEditando.imageId = null; estado.postEditando.imageName = null; return pintar();
+    }
     if(acao === "post-guardar") return guardarPost(false);
     if(acao === "post-guardar-e-pedir") return guardarPost(true);
     if(acao === "copiar-texto-post") return copiarTextoPost(dados.item, dados.rede);
