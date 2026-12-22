@@ -7,7 +7,7 @@ import {criarRouter} from "./router.js";
 import {criarStore} from "./store.js";
 import {criarSync, criarBootstrap, uuid, eAtualizacao, horasParada} from "./sync.js";
 import {porMarca} from "./marca.js";
-import {criarGraph} from "./graph.js";
+import {criarGraph, comRepeticao} from "./graph.js";
 import {criarDataHub, descobrirSite, carregarCarteira, LISTAS_NECESSARIAS} from "./datahub.js";
 import {construir, procurar} from "./search.js";
 import {podeVerFinanceiro, filtrar} from "./permissoes.js";
@@ -666,8 +666,7 @@ async function lerPosts(guardarMensagem){
   try{
     const [itens] = await Promise.all([hub.list("Posts"), lerConcursos()]);
     estado.posts = itens.map(POSTS.doItem).filter(p => !p.brand || p.brand === estado.marca);
-    await Promise.all(estado.posts.filter(p => p.imageId && p.status !== "publicado")
-      .map(p => miniatura(p.imageId)));
+    await miniaturas(estado.posts.filter(p => p.imageId && p.status !== "publicado").map(p => p.imageId));
   }catch(e){
     estado.postsMensagem = {ok:false, texto:"Não consegui ler os posts: " + (e.message || String(e))};
   }
@@ -699,12 +698,23 @@ function guardarImagens(id, t){
   if(media) estado.miniaturas[id] = media;
   if(grande) estado.grandes[id] = grande;
 }
+/* O calendário dizia «sem imagem» em posts que, abertos, a mostravam
+   (Diogo, 2026-12-22): com vinte pedidos de uma vez o SharePoint responde
+   429 a alguns, e a uma imagem acabada de enviar ainda não fez a
+   miniatura (devolve a lista vazia). Tenta-se outra vez, com pausa. */
 async function miniatura(id, grande){
   if(!id || (grande ? estado.grandes[id] : estado.miniaturas[id])) return;
-  try{
+  const t = await comRepeticao(async () => {
     const r = await graphAtual.get("/sites/" + siteAtual + "/drive/items/" + encodeURIComponent(id) + "/thumbnails?$select=large,c1600x1600");
-    guardarImagens(id, (r.value || [])[0] || {});
-  }catch(e){ /* sem miniatura, o cartão diz «sem imagem» */ }
+    const x = (r.value || [])[0];
+    return x && (x.large || x.c1600x1600) ? x : null;
+  }, [1500, 4000]);
+  if(t) guardarImagens(id, t);
+}
+/* Seis de cada vez: menos 429 e as primeiras aparecem logo. */
+async function miniaturas(ids){
+  const l = Array.from(new Set(ids.filter(Boolean)));
+  for(let i = 0; i < l.length; i += 6) await Promise.all(l.slice(i, i + 6).map(id => miniatura(id)));
 }
 /* No visor vai o ficheiro guardado, não a miniatura: a de 1600 px é
    recomprimida pelo SharePoint e via-se mal (Diogo, 2026-12-22). Enquanto

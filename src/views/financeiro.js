@@ -7,14 +7,21 @@
    diz-se, em vez de desaparecer para a conta ficar bonita. */
 import {esc, euros, dinheiro, vazio, idadeDaFonte, numerar, celulaDoNumero} from "../formato.js";
 
+/* Um trabalho com honorários de 0 € por decisão do atelier não tem nada
+   por faturar nem por receber: dizer que o faturado dele está «por
+   confirmar» era pôr na lista do que falta saber trinta projetos em que não
+   falta nada (Diogo, 2026-12-22). Conta-se à parte, como «sem honorários». */
+export function semHonorarios(f){ return !!f && f.fees === 0; }
+
 function somar(projetos, campo){
-  let total = 0, contados = 0, fora = 0;
+  let total = 0, contados = 0, fora = 0, sem = 0;
   projetos.forEach(p => {
-    const v = (p.finance || {})[campo];
+    const f = p.finance || {}, v = f[campo];
     if(typeof v === "number"){ total += v; contados++; }
+    else if(campo !== "fees" && semHonorarios(f)) sem++;
     else fora++;
   });
-  return {total:contados ? total : null, contados, fora};
+  return {total:contados ? total : null, contados, fora, sem};
 }
 
 /* A faturação como no Moloni: por ano, cada ano aberto em trimestres, e
@@ -143,6 +150,7 @@ export function render(modelo){
   const linha = (rotulo, r) =>
     '<tr><td>' + esc(rotulo) + '</td><td>' + dinheiro(r.total)
     + (r.fora ? '<br><span class="meta">' + r.fora + ' por confirmar</span>' : '')
+    + (r.sem ? '<br><span class="meta">' + r.sem + ' sem honorários</span>' : '')
     + '</td></tr>';
 
   const devedores = projetos

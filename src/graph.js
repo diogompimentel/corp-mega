@@ -78,3 +78,21 @@ export function criarGraph({token}){
     lerBinario, escreverBinario
   };
 }
+
+/* Repete um pedido que falhou por excesso (429), por erro do servidor ou
+   por ainda não ter resposta (devolveu vazio), com as pausas dadas. Um
+   erro do cliente (403, 404) não se repete. */
+const espera = ms => new Promise(ok => setTimeout(ok, ms));
+export async function comRepeticao(pedir, pausas, esperar){
+  esperar = esperar || espera;
+  for(let n = 0; ; n++){
+    try{
+      const r = await pedir();
+      if(r) return r;
+    }catch(e){
+      if(e && e.status && e.status !== 429 && e.status < 500) return null;
+    }
+    if(n >= pausas.length) return null;
+    await esperar(pausas[n]);
+  }
+}

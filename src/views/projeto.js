@@ -59,8 +59,11 @@ function proveniencia(prov, campos){
     : "";
 }
 
-function linhaDinheiro(rotulo, valor){
-  return '<tr><td>' + esc(rotulo) + '</td><td>' + dinheiro(valor) + '</td></tr>';
+function linhaDinheiro(rotulo, valor, semHonorarios){
+  /* sem honorários, o que não foi faturado não está por saber: não há */
+  return '<tr><td>' + esc(rotulo) + '</td><td>'
+    + (typeof valor !== "number" && semHonorarios ? '<span class="meta">sem honorários</span>' : dinheiro(valor))
+    + '</td></tr>';
 }
 
 export function render(modelo){
@@ -131,8 +134,8 @@ export function render(modelo){
            metade ou nada, e uma despesa reembolsável somada aos honorários
            inventa trabalho que não houve. */
         /* Quatro números à vista; o resto a um toque. */
-        var mais = modelo.semFinanceiro ? "" : (linhaDinheiro("Recebido", f.received)
-            + linhaDinheiro("Por receber", f.toReceive)
+        var mais = modelo.semFinanceiro ? "" : (linhaDinheiro("Recebido", f.received, f.fees === 0)
+            + linhaDinheiro("Por receber", f.toReceive, f.fees === 0)
             + (typeof f.expenses === "number"
                 ? linhaDinheiro("Despesas", f.expenses) : ""));
         var linhas = (modelo.semFinanceiro ? ""
@@ -142,8 +145,8 @@ export function render(modelo){
                    já faturada, é sinal de que foi. */
                 ? linhaDinheiro((typeof f.invoiced === "number" && typeof f.fees === "number" && f.invoiced > f.fees)
                     ? "Success fee" : "Success fee, se ganhar", f.successFee) : "")
-            + linhaDinheiro("Faturado", f.invoiced)
-            + linhaDinheiro("Por faturar", f.toInvoice))
+            + linhaDinheiro("Faturado", f.invoiced, f.fees === 0)
+            + linhaDinheiro("Por faturar", f.toInvoice, f.fees === 0))
           + (typeof f.hours === "number"
               ? '<tr><td>Horas</td><td>' + String(f.hours).replace(".", ",") + " h"
                 + (typeof f.eurPerHour === "number" && !modelo.semFinanceiro
