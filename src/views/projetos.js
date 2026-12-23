@@ -32,6 +32,9 @@ export function render(modelo){
         .some(v => achatar(v).indexOf(alvo) >= 0))
     : todos;
 
+  const fechado = p => p.operationalState === "Concluído";
+  const ativos = projetos.filter(p => !fechado(p)), fechados = projetos.filter(fechado);
+
   if(!todos.length)
     return '<h1>Projetos</h1>'
       + vazio("Ainda não há carteira.",
@@ -50,7 +53,13 @@ export function render(modelo){
         ? vazio("Nada casa com «" + q + "».",
                 "Talvez esteja escrito de outra maneira.")
         : "")
-    + '<ul class="lista">' + projetos.map(p => {
+    /* Os ativos primeiro, os concluídos por baixo, num grupo à parte
+       (Diogo, 2026-12-23), cada um pela ordem em que chegou. */
+    + (ativos.length ? '<ul class="lista">' + ativos.map(linha).join("") + '</ul>' : '')
+    + (fechados.length ? (ativos.length ? '<h2 class="grupo-lista">Concluídos · ' + fechados.length + '</h2>' : '') + '<ul class="lista">'
+        + fechados.map(linha).join("") + '</ul>' : '');
+
+  function linha(p){
         const conflito = (p.health || []).indexOf("fees-review") >= 0;
         /* O prazo da câmara passado é a única coisa que ganha ao dinheiro
            nesta lista: é irreversível e tem um dia certo. Vinha no modelo e
@@ -72,5 +81,5 @@ export function render(modelo){
                   ? '<span class="etiq etiq-bloqueio">honorários a rever</span>'
                   : (financeiroCurto(p.finance) ? '<span class="meta val">' + esc(financeiroCurto(p.finance)) + '</span>' : '')))
           + '</button></li>';
-      }).join("") + '</ul>';
+  }
 }

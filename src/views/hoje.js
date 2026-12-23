@@ -43,6 +43,7 @@ function projetoDe(item, projetos){
 }
 function valorDoDinheiro(i, p){
   const f = (p && p.finance) || {};
+  if(typeof i.amount === "number") return i.amount;
   if(i.type === "billing" && typeof f.toInvoice === "number") return f.toInvoice;
   if(i.type === "collection" && typeof f.toReceive === "number") return f.toReceive;
   return 0;
@@ -169,6 +170,8 @@ function linha(i, g, modelo, comMarca){
     : [projeto, porque].filter(Boolean).join(" · ");
   const ha = (typeof i.waitingDays === "number")
     ? (i.waitingDays === 0 ? "desde hoje" : ("há " + i.waitingDays + " d")) : "";
+  /* sessenta dias à espera de outros: a conta é do Core e vem no item */
+  const parado = !!i.parado;
   const marca = comMarca && i.brand ? (i.brand === "opere" ? "OPERE" : "CO.RP") : "";
   /* Verbo, o quê e prazo mudam-se na própria linha (Diogo, 2026-12-23). O
      nome continua a abrir o projeto; caixas dentro de um botão não abrem,
@@ -183,7 +186,7 @@ function linha(i, g, modelo, comMarca){
       + '<span class="ed-prazo">' + ed.prazo
       + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>' : '') + '</span>'
       /* há quanto tempo, à direita; de quem se espera e a marca, por baixo da ação */
-      + (ha ? '<span class="ha">' + esc(ha) + '</span>' : '')
+      + (ha ? '<span class="ha' + (parado ? ' ha-parado' : '') + '">' + (parado ? '<b>parado</b> ' : '') + esc(parado ? ha.replace(/^há /, '') : ha) + '</span>' : '')
       + (nota ? '<span class="meta">' + nota + '</span>' : '')
       + '</div></li>';
   const tf = (i.type === "task" && modelo.prazoDaTarefa) ? modelo.prazoDaTarefa(
@@ -197,7 +200,7 @@ function linha(i, g, modelo, comMarca){
     + (p ? (tf ? '' : '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>')
          : (i.type === "quality"
             ? '<span class="etiq etiq-bloqueio">bloqueia</span>'
-            : (ha ? '<span class="etiq">' + esc(ha) + '</span>' : '')))
+            : (ha ? '<span class="etiq' + (parado ? ' etiq-vencido' : '') + '">' + (parado ? 'parado ' : '') + esc(parado ? ha.replace(/^há /, '') : ha) + '</span>' : '')))
     + '</button>' + (tf ? '<span class="ed-prazo">' + tf
         + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>' : '') + '</span>' : '') + '</li>';
 }

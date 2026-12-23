@@ -1258,7 +1258,7 @@ function grupoDe(dados){
 }
 
 function item(dados){
-  return {
+  var feito = {
     id: dados.id,
     type: dados.type,
     projectId: dados.projectId || null,
@@ -1287,6 +1287,10 @@ function item(dados){
        das semanas da proposta, e quem o lê tem de poder saber isso. */
     dueSource: dados.dueSource || null
   };
+  /* O valor deste item, só quando não é o total que falta no projeto: a
+     forma dos outros fica como estava. */
+  if(typeof dados.amount === "number") feito.amount = dados.amount;
+  return feito;
 }
 /* «Visitar — Obra concluída, a 30-12»: a data escrita no fim da ação é o
    prazo dela. Sem ano, é o que a deixa mais perto de hoje; impossível, ou
@@ -1322,6 +1326,14 @@ NUC.esperaSemRepetir = function(razao, titulo){
   if(/^\s*aguardar\b/i.test(String(titulo || ""))) return "";
   if(String(titulo || "").toLowerCase().indexOf(m[1].toLowerCase()) >= 0) return "";
   return m[1].charAt(0).toUpperCase() + m[1].slice(1);
+};
+
+/* Sessenta dias à espera de outros é um projeto parado (Diogo, 2026-12-23):
+   já não é espera, é altura de insistir. Um suspenso não conta — parou por
+   decisão —, e o que é da casa tem o seu lugar em «Para fazer». */
+NUC.DIAS_PARADO = 60;
+NUC.itemParado = function(i){
+  return !!(i && i.group === "espera" && typeof i.waitingDays === "number" && i.waitingDays >= NUC.DIAS_PARADO);
 };
 
 /* Um estado operacional só entra quando há alguma coisa por fazer com ele.
@@ -1403,6 +1415,17 @@ NUC.itensDeHoje = function(dados){
         title:"Faturar o que falta: " + euros(f.toInvoice),
         reason:"trabalho concluído com saldo por faturar",
         brand:p.brand || null, dueAt:null, action:"faturar"}));
+    }
+    /* Uma fase que acabou deixa a sua parcela por faturar. O trabalho
+       concluído já pede o total acima; os dois juntos seriam a mesma conta
+       duas vezes. */
+    var parcela = f.phaseDue || null;
+    if(!concluido && parcela && parcela.valor > 0 && p.operationalState !== "Suspenso"){
+      fila.push(item({id:"faturar-fase:" + p.id, type:"billing", projectId:p.id,
+        clientId:p.clientId || null, projectRef:p.folderRef || null,
+        title:"Faturar " + String(parcela.rotulo).toLowerCase() + ": " + euros(parcela.valor),
+        reason:"fase terminada" + (parcela.padrao ? " · valor pelo padrão da casa" : ""),
+        amount:parcela.valor, brand:p.brand || null, dueAt:null, action:"faturar"}));
     }
     /* O prazo da câmara passado sem decisão é uma ação: ou se reclama, ou
        se invoca o deferimento tácito. Estava escrito no Resumo do projeto e
@@ -2129,6 +2152,44 @@ NUC.honorariosPorFase = function(proj){
           avisoValores: total !== null && quantosValores && Math.abs(cent(somaValores) - cent(total)) >= 0.01
             ? ("os honorários por fase somam " + cent(somaValores) + " €, não " + cent(total) + " €") : null};
 };
+/* ---------- a parcela da fase que acabou ---------------------------------
+   Ao passar à fase seguinte, a que terminou fica por faturar (Diogo,
+   2026-12-23). «fin» é o dinheiro canónico: a parte da fase aplica-se ao que
+   se fatura — o contrato, quando é maior do que a quota da casa — e nunca se
+   pede mais do que falta. O que já se faturou abate às fases pela ordem.
+
+   Só com uma mudança de fase escrita: sem ela não se sabe que a anterior
+   acabou. A repartição pelo padrão da casa é um valor de partida e diz-se;
+   com ela, uma fatura saída depois de a fase acabar é a dessa fase — o
+   contrato do Edifício Norte paga 25 % pelo licenciamento, não os 30 % do
+   padrão, e pedia-se uma diferença que não existe. */
+NUC.parcelaDaFaseTerminada = function(proj, fin, ultimaFatura){
+  fin = fin || {};
+  var base = (typeof NUC.baseFaturavel === "function") ? NUC.baseFaturavel({fees:fin.fees, contract:fin.contract}) : fin.fees;
+  if(!proj || !(base > 0) || !(fin.toInvoice > 0) || typeof fin.invoicedFees !== "number") return null;
+  var s = NUC.serieDaFaseAtual(proj), l = NUC.linhaDoProjeto(proj).linha;
+  if(!s.fase || !s.anterior || l !== "corp") return null;
+  var linhas = NUC.honorariosPorFase(proj).linhas, total = NUC.honorariosPorFase(proj).total;
+  var ids = linhas.map(function(x){ return x.fase; });
+  var acabou = ids.indexOf(idFaseLegivel(l, s.anterior.fase)), agora = ids.indexOf(s.fase);
+  if(acabou < 0 || agora <= acabou) return null;
+  var partes = linhas.map(function(x){
+    if(x.incluidaEm) return 0;
+    if(x.origem === "escrito" && total) return x.valor / total;
+    return (typeof x.percentagem === "number") ? x.percentagem / 100 : null;
+  });
+  if(partes.some(function(x){ return x === null; })) return null;
+  if(Math.abs(partes.reduce(function(a, b){ return a + b; }, 0) - 1) > 0.001) return null;
+  var ate = partes.slice(0, acabou + 1).reduce(function(a, b){ return a + b; }, 0);
+  var valor = cent(Math.min(partes[acabou] * base, ate * base - fin.invoicedFees, fin.toInvoice));
+  if(!(valor >= 1)) return null;
+  var terminou = dia(s.registos[0].desde);
+  var padrao = linhas[acabou].origem !== "escrito"
+    && /padrão/.test(String((NUC.fasesDoProjeto(proj)[acabou] || {}).origemPercentagem || ""));
+  if(padrao && dia(ultimaFatura) && dia(ultimaFatura) >= terminou) return null;
+  return {fase:ids[acabou], rotulo:linhas[acabou].rotulo, valor:valor, terminou:terminou, padrao:padrao};
+};
+
 /* ---------- o painel -----------------------------------------------------
    Uma só estrutura com tudo o que o ecrã mostra, para que o ecrã não tenha
    de fazer contas nenhumas — e para que estas se possam testar sem
@@ -3119,6 +3180,10 @@ function escreverNoSitio(sel, tipo, inicial, voltarA, rotulo, aoGravar){
 NUC.ligarEditaveis = function(raiz, aoEscolher){
   if(!raiz || typeof raiz.querySelectorAll !== "function") return;
   [].forEach.call(raiz.querySelectorAll("select[data-ed]"), function(sel){
+    /* Uma página pode juntar pedaços de vários módulos, e cada um liga o
+       que é seu: a mesma caixa ligada duas vezes gravava duas vezes. */
+    if(sel.__edLigado) return;
+    sel.__edLigado = true;
     var antes = sel.value, alvo = sel.getAttribute("data-ed-alvo"), campo = sel.getAttribute("data-ed");
     var rotulo = sel.getAttribute("aria-label");
     /* a linha à volta também se clica, e abria o projeto */

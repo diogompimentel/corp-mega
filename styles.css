@@ -707,3 +707,7 @@ summary.fat-linha>.fat-v:nth-child(2):last-child{grid-column:2/-1;}
 .nova-tarefa input.ed{width:100%;}
 .dinheiro td select.ed,.dinheiro td input.ed{text-align:right; text-align-last:right;}
 .dinheiro td input.ed{width:8em;}
+
+/* parado há 60 dias ou mais, à espera de outros */
+.lista-hoje .ha.ha-parado{color:var(--erro);}
+.lista-hoje .ha b{font-weight:600;}

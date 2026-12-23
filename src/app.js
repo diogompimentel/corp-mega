@@ -124,7 +124,8 @@ function itensDeHoje(){
     /* uma linha por projeto, como no Atelier */
     return (typeof window.NUC.hojePorProjeto === "function"
       ? window.NUC.hojePorProjeto(fila, estado.projetos) : fila).map(i => (i.type === "quality" && i.reason)
-      ? Object.assign({}, i, {rotulo:rotuloDaExcecao(i.reason)}) : i);
+      ? Object.assign({}, i, {rotulo:rotuloDaExcecao(i.reason)})
+      : (window.NUC.itemParado && window.NUC.itemParado(i) ? Object.assign({}, i, {parado:true}) : i));
   }
   return estado.tarefas
     .filter(t => t.status !== "concluida" && !t.completedAt)
