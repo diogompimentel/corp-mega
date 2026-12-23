@@ -299,7 +299,6 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .passo-barra{flex:1; display:flex; gap:4px;}
 .passo-barra span{flex:1; height:8px; border-radius:999px; background:var(--linha);}
 .passo-barra span.cheio{background:var(--tinta);}
-.passo b{font-size:.86rem; font-weight:600; font-variant-numeric:tabular-nums; min-width:3.2em; text-align:right;}
 /* aguardar é a bola do lado de outros: só o contorno */
 .verbo[data-verbo="aguardar"]{color:var(--muted); font-weight:600;}
 
@@ -609,18 +608,48 @@ select.ed-leve{color:var(--muted); font-weight:600;}
 .ficha dd{flex:1; margin:0; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px;}
 .ficha .desde{display:inline-flex; align-items:baseline; gap:12px; color:var(--muted); font-size:.86rem; white-space:nowrap;}
 .ficha .desde select.ed{color:var(--tinta); font-size:.98rem;}
-.linha-ed button.titulo{background:none; border:0; padding:0; margin:0; font:inherit; font-weight:700; font-size:.98rem; color:inherit; text-align:left; cursor:pointer;}
-.linha-ed .ed-acao{display:flex; align-items:baseline; gap:4px; min-width:0;}
-.linha-ed .ed-verbo{flex:0 0 10.5em;}
-.linha-ed .ed-prazo{display:flex; align-items:center; flex-wrap:wrap; gap:2px 10px; font-size:.86rem;}
 .com-ed{display:flex; align-items:center; gap:10px;}
 .com-ed .linha{flex:1; min-width:0;}
 .com-ed>select.ed{flex:0 0 auto; margin-right:8px; font-size:.86rem;}
 @media (pointer:coarse){ select.ed,input.ed,.ficha .desde select.ed{padding-top:9px; padding-bottom:9px; font-size:16px;} select.ed-verbo{font-size:13px;} }
-@media (min-width:900px){
-  .linha.linha-ed{display:grid; grid-template-columns:minmax(0,26fr) minmax(0,40fr) minmax(0,24fr) minmax(0,16fr); align-items:baseline; gap:14px;}
-  .linha-ed button.titulo{font-weight:600; font-size:.96rem;}
-  .linha-ed .ed-prazo .etiq{align-self:baseline;}
+/* O Hoje é uma grelha só. Estreito: o projeto e há quanto tempo na primeira
+   linha, o que há a fazer na segunda, o prazo na terceira. No PC: quatro
+   colunas que começam no mesmo sítio em todas as listas. O que falta para o
+   prazo é texto, não etiqueta. */
+.lista-hoje .linha{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:4px 14px;}
+.lista-hoje button.titulo{background:none; border:0; padding:0; margin:0; min-height:0; font:inherit; color:inherit; text-align:left; cursor:pointer;}
+.lista-hoje .linha .titulo,.lista-hoje .linha button.titulo{font-weight:600; font-size:.98rem;}
+.lista-hoje .titulo:has(.o-que){display:contents;}
+.lista-hoje .titulo .o-que{grid-column:1/-1; grid-row:2; margin:0; font-weight:400;}
+.lista-hoje .o-que:has(.verbo),.lista-hoje .ed-acao{display:grid; grid-template-columns:6.9rem minmax(0,1fr); align-items:baseline;}
+.lista-hoje .ed-acao{grid-column:1/-1; grid-row:2;}
+.lista-hoje .ed-acao>*{justify-self:start;}
+.lista-hoje .verbo{width:auto; vertical-align:baseline;}
+.lista-hoje .linha .meta,.lista-hoje .etiq,.lista-hoje .ed-prazo select.ed{font-size:.86rem;}
+.lista-hoje .linha .meta{grid-column:1/-1; margin:0; text-align:left;}
+.lista-hoje .ha{grid-column:2; grid-row:1; text-align:right; white-space:nowrap; font-size:.86rem; color:var(--muted); font-variant-numeric:tabular-nums;}
+.lista-hoje .etiq{border:0; background:none; padding:0; margin:0; letter-spacing:0; align-self:baseline; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.lista-hoje .linha>.etiq{grid-column:2; grid-row:1;}
+.lista-hoje .ed-prazo{grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px;}
+.lista-hoje .ed-prazo:not(:has(.etiq)) select.ed{color:var(--muted);}
+.lista-hoje .ed-prazo>select.ed{justify-self:start; margin-right:0;}
+.lista-hoje li.com-ed{display:block;}
+.lista-hoje li.com-ed .linha{padding-bottom:0;}
+.lista-hoje li.com-ed>.ed-prazo{padding:4px 2px 14px;}
+@media (pointer:coarse){ .lista-hoje .ed-prazo select.ed{font-size:16px;} }
+@media (min-width:640px){ .lista-hoje li.com-ed>.ed-prazo{padding-left:18px; padding-right:18px;} }
+@media (min-width:1280px){
+  .lista-hoje .linha{grid-template-columns:minmax(9rem,11rem) minmax(14rem,1fr) 17.25rem 4.5rem;}
+  .lista-hoje .linha .titulo .o-que,.lista-hoje .linha .ed-acao{grid-column:2; grid-row:1;}
+  .lista-hoje .linha .ed-prazo{grid-column:3; grid-row:1;}
+  .lista-hoje .ed-prazo{display:grid; grid-template-columns:9.5rem minmax(0,1fr); gap:0;}
+  .lista-hoje .linha .meta{grid-column:2; grid-row:2;}
+  .lista-hoje .linha .meta:empty{display:none;}
+  .lista-hoje .ha{grid-column:4;}
+  .lista-hoje .linha>.etiq{grid-column:3; grid-row:1; padding-left:9.5rem;}
+  .lista-hoje li.com-ed{display:grid; grid-template-columns:minmax(0,1fr) calc(21.75rem + 14px); gap:14px; align-items:baseline;}
+  .lista-hoje li.com-ed .linha{padding:12px 0 12px 18px; grid-template-columns:minmax(9rem,11rem) minmax(14rem,1fr);}
+  .lista-hoje li.com-ed>.ed-prazo{grid-column:2; padding:0 18px 0 0;}
 }
 
 /* honorários e tarefa nova, no próprio valor (2026-12-23) */

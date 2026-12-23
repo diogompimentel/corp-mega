@@ -73,9 +73,9 @@ export function render(modelo){
     + '<p class="sub hoje-data">' + esc(dataDeHoje(modelo.now)) + '</p>'
     + (itens.length
         ? '<p class="sub hoje-totais"><b>' + por.casa.length + '</b> para fazer · <b>'
-          + por.espera.length + '</b> à espera · '
-          + (dinheiro ? '<b>' + esc(euros(dinheiro)) + '</b> por faturar ou cobrar'
-                      : '<b>' + por.dinheiro.length + '</b> de dinheiro') + '</p>'
+          + por.espera.length + '</b> à espera'
+          + (!por.dinheiro.length ? '' : ' · <b>' + (dinheiro ? esc(euros(dinheiro)) + '</b> por faturar ou cobrar'
+                      : por.dinheiro.length + '</b> de dinheiro')) + '</p>'
         : "");
 
   if(!itens.length)
@@ -96,7 +96,7 @@ export function render(modelo){
       const junto = gr.itens.length > 1;
       if(aberta && junto){ h += '</ul>'; aberta = false; }
       if(junto) h += cabecaDoGrupo(gr);
-      if(junto || !aberta) h += '<ul class="lista">';
+      if(junto || !aberta) h += '<ul class="lista lista-hoje">';
       h += gr.itens.map(i => linha(i, gr, modelo, comMarca)).join("");
       if(junto) h += '</ul>'; else aberta = true;
     });
@@ -175,14 +175,17 @@ function linha(i, g, modelo, comMarca){
      por isso ficam ao lado dele. */
   const ed = (!muitos && proj && i.type === "next-action" && !acao && separar(i.title).verbo && modelo.controlos)
     ? modelo.controlos(proj) : null;
+  const nota = [/^Ação (CO\.RP|OPERE)$/.test(meta) ? "" : esc(meta), marca ? '<b>' + esc(marca) + '</b>' : ""].filter(Boolean).join(" · ");
   if(ed)
     return '<li><div class="linha linha-ed"><button type="button" class="titulo" data-acao="abrir-projeto"'
       + ' data-item="' + esc(i.id) + '" data-projeto="' + esc(i.projectId) + '">' + esc(projeto) + '</button>'
       + '<span class="ed-acao">' + ed.verbo + ed.oque + '</span>'
       + '<span class="ed-prazo">' + ed.prazo
       + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>' : '') + '</span>'
-      + '<span class="meta">' + [/^Ação (CO\.RP|OPERE)$/.test(meta) ? "" : esc(meta), ha ? esc(ha).replace(/ /g, "&nbsp;") : "", marca ? '<b>' + esc(marca) + '</b>' : ""].filter(Boolean).join(" · ")
-      + '</span></div></li>';
+      /* há quanto tempo, à direita; de quem se espera e a marca, por baixo da ação */
+      + (ha ? '<span class="ha">' + esc(ha) + '</span>' : '')
+      + (nota ? '<span class="meta">' + nota + '</span>' : '')
+      + '</div></li>';
   const tf = (i.type === "task" && modelo.prazoDaTarefa) ? modelo.prazoDaTarefa(
     (modelo.tarefas || []).filter(t => "tarefa:" + t.id === i.id || t.id === i.id)[0]) : "";
   return '<li' + (tf ? ' class="com-ed"' : '') + '><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
@@ -191,9 +194,10 @@ function linha(i, g, modelo, comMarca){
     + '<span class="titulo">' + (muitos ? esc(projeto || dito.titulo)
         : (primeiroOProjeto ? esc(projeto) + ' <span class="o-que">' + oQue + '</span>' : oQue)) + '</span>'
     + '<span class="meta">' + [meta ? esc(meta) : "", marca ? '<b>' + esc(marca) + '</b>' : ""].filter(Boolean).join(" · ") + '</span>'
-    + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>'
+    + (p ? (tf ? '' : '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>')
          : (i.type === "quality"
             ? '<span class="etiq etiq-bloqueio">bloqueia</span>'
             : (ha ? '<span class="etiq">' + esc(ha) + '</span>' : '')))
-    + '</button>' + tf + '</li>';
+    + '</button>' + (tf ? '<span class="ed-prazo">' + tf
+        + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>' : '') + '</span>' : '') + '</li>';
 }

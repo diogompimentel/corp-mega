@@ -49,10 +49,10 @@ export function prazo(iso, hoje){
   const b = Date.parse(String(hoje || new Date().toISOString()).slice(0, 10) + "T12:00:00Z");
   if(isNaN(a) || isNaN(b)) return null;
   const d = Math.round((a - b) / 86400000);
-  if(d < 0) return {texto:"vencido há " + (-d) + " dia(s)", classe:"etiq-vencido"};
+  if(d < 0) return {texto:"vencido há " + (-d) + (d === -1 ? " dia" : " dias"), classe:"etiq-vencido"};
   if(d === 0) return {texto:"hoje", classe:"etiq-hoje"};
   if(d === 1) return {texto:"amanhã", classe:"etiq"};
-  return {texto:"daqui a " + d + " dia(s)", classe:"etiq"};
+  return {texto:"daqui a " + d + " dias", classe:"etiq"};
 }
 
 /* O número da casa e o nome, separados: o número vai para a esquerda, como

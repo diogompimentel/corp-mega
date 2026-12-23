@@ -67,19 +67,18 @@ function linhaDinheiro(rotulo, valor, semHonorarios){
 }
 
 /* Ao entrar no projeto, uma barra diz em que ponto está (Diogo,
-   2026-12-23): um segmento por passo, cheios até ao atual, e a percentagem
-   ao lado. Sai do passo da fase — «2/5» é 40 % —, não de horas nem de
+   2026-12-23): um segmento por passo, cheios até ao atual, sem percentagem.
+   Sai do passo da fase, não de horas nem de
    dinheiro. Sem passo conhecido não há barra: não se inventa. */
 export function barraDoPasso(passo){
   const m = String(passo || "").match(/^(\d+)\/(\d+)$/);
   if(!m) return "";
   const n = +m[1], de = +m[2];
   if(!(de > 0) || n < 0 || n > de) return "";
-  const pct = Math.round(n / de * 100);
   let seg = "";
   for(let k = 1; k <= de; k++) seg += '<span' + (k <= n ? ' class="cheio"' : '') + '></span>';
-  return '<div class="passo" role="img" aria-label="' + pct + ' % — passo ' + n + ' de ' + de + '">'
-    + '<div class="passo-barra">' + seg + '</div><b>' + pct + ' %</b></div>';
+  return '<div class="passo" role="img" aria-label="Passo ' + n + ' de ' + de + '">'
+    + '<div class="passo-barra">' + seg + '</div></div>';
 }
 
 export function render(modelo){
