@@ -116,7 +116,7 @@ function blocoGastos(lista){
         const projeto = de("projeto"), fora = de("fora");
         return '<details class="fat-ano"' + (i === 0 ? " open" : "") + '><summary class="fat-linha">'
           + '<span class="fat-nome">' + esc(a.ano) + '</span><span class="fat-v">fixos ' + v(a.fixo.total)
-          + ' <span class="meta">· ' + esc(euros(a.fixo.media)) + ' por mês</span></span></summary>'
+          + ' <span class="meta">' + esc(euros(a.fixo.media)) + ' por mês</span></span></summary>'
           + '<div class="gastos-rolo"><table class="gastos"><thead><tr><th></th><th class="ano">Ano</th>'
           + '<th class="ano">Média</th>' + a.meses.map(m => '<th>' + CURTOS[+m - 1] + '</th>').join("")
           + '</tr></thead><tbody>'

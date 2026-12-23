@@ -16,9 +16,11 @@
 </head>
 <body>
 
-<!-- O PC: a mesma barra escura do Atelier (atelier/casca.js). Só aparece em
-     ecrã largo; no telemóvel a navegação é a barra de baixo. -->
-<aside class="lado" aria-label="Áreas do atelier">
+<!-- A mesma barra escura do Atelier (atelier/casca.js). No PC está sempre
+     aberta à esquerda; no telemóvel abre-se pelo botão do topo, por cima do
+     ecrã. A barra de baixo, com cinco das dez áreas, saiu a pedido do Diogo
+     (2026-12-23): «faz mais de acordo com o PC». -->
+<aside class="lado" id="menu" aria-label="Áreas do atelier">
   <div class="lado-topo">
     <p class="lado-marca">CO.RP ARQUITETOS</p>
     <div class="lado-empresas">
@@ -50,13 +52,19 @@
   <!-- Quem usa comando de voz diz o que vê. A explicação vem a seguir ao
        nome da marca, não em vez dele: o nome acessível fica «CO.RP —
        trocar de marca» e serve os dois. -->
+  <button type="button" class="abrir-menu" data-acao="abrir-menu" aria-controls="menu" aria-expanded="false" aria-label="Menu">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
   <button type="button" class="marca" data-acao="trocar-marca">
     <span id="marcaAtual">CO.RP</span><span class="so-se-ouve"> — trocar de marca</span>
   </button>
   <span class="estado-sync" id="estadoSync" role="status" aria-live="polite"></span>
   <a class="topo-pesquisa" href="#/pesquisa">Pesquisar projetos, clientes, tarefas…</a>
-  <button type="button" class="perfil" data-rota-ir="perfil" aria-label="Perfil e sincronização">⋯</button>
+  <a class="perfil" href="#/pesquisa" aria-label="Pesquisar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+  </a>
 </header>
+<div class="menu-fundo" data-acao="fechar-menu" hidden></div>
 
 <main id="palco" tabindex="-1">
   <div class="skeleton" aria-hidden="true">
@@ -64,13 +72,6 @@
   </div>
 </main>
 
-<nav class="fundo" aria-label="Navegação principal">
-  <a href="#/hoje" data-rota="hoje"><span class="ico" aria-hidden="true">◎</span>Hoje</a>
-  <a href="#/projetos" data-rota="projetos"><span class="ico" aria-hidden="true">▤</span>Projetos</a>
-  <a href="#/tarefas" data-rota="tarefas"><span class="ico" aria-hidden="true">✓</span>Tarefas</a>
-  <a href="#/publicacoes" data-rota="publicacoes"><span class="ico" aria-hidden="true">▦</span>Publicações</a>
-  <a href="#/pesquisa" data-rota="pesquisa"><span class="ico" aria-hidden="true">⌕</span>Pesquisa</a>
-</nav>
 
 <script src="./vendor/msal-browser.min.js"></script>
 <script src="./core/core.js"></script>

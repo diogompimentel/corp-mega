@@ -217,7 +217,7 @@ function pintar(){
 }
 
 function marcarNavegacao(rota){
-  document.querySelectorAll(".fundo a, .lado a").forEach(a => {
+  document.querySelectorAll(".lado a").forEach(a => {
     const minha = a.getAttribute("data-rota") || a.getAttribute("data-area");
     /* uma área que a conta não pode ver não aparece, como no Perfil */
     if(minha === "financeiro") a.hidden = !estado.financeiro;
@@ -1170,6 +1170,23 @@ async function arrancar(){
     ev.preventDefault();
     router.ir(b.getAttribute("data-rota-ir"));
   });
+  /* O menu do telemóvel: a barra do PC, por cima do ecrã. Fecha-se ao
+     escolher uma área, no véu, ou com Escape. */
+  const fundoDoMenu = document.querySelector(".menu-fundo");
+  const botaoDoMenu = document.querySelector('[data-acao="abrir-menu"]');
+  const menu = aberto => {
+    document.body.classList.toggle("menu-aberto", aberto);
+    if(fundoDoMenu) fundoDoMenu.hidden = !aberto;
+    if(botaoDoMenu) botaoDoMenu.setAttribute("aria-expanded", aberto ? "true" : "false");
+    if(aberto){ const a = document.querySelector('.lado-menu a[aria-current="page"]') || document.querySelector(".lado-menu a"); if(a) a.focus(); }
+  };
+  if(botaoDoMenu) botaoDoMenu.addEventListener("click", () => menu(!document.body.classList.contains("menu-aberto")));
+  if(fundoDoMenu) fundoDoMenu.addEventListener("click", () => menu(false));
+  document.querySelectorAll(".lado-menu a").forEach(a => a.addEventListener("click", () => menu(false)));
+  document.addEventListener("keydown", ev => {
+    if(ev.key === "Escape" && document.body.classList.contains("menu-aberto")){ menu(false); if(botaoDoMenu) botaoDoMenu.focus(); }
+  });
+  window.addEventListener("hashchange", () => menu(false));
   const marca = document.querySelector('[data-acao="trocar-marca"]');
   if(marca) marca.addEventListener("click", () => trocarMarca());
   document.querySelectorAll("[data-marca]").forEach(b =>

@@ -49,7 +49,7 @@ body{
   color:var(--tinta); background:var(--fundo);
   -webkit-text-size-adjust:100%;
   padding-top:calc(52px + env(safe-area-inset-top));
-  padding-bottom:calc(64px + env(safe-area-inset-bottom));
+  padding-bottom:calc(24px + env(safe-area-inset-bottom));
 }
 
 /* ---------- topo e fundo ------------------------------------------------ */
@@ -78,25 +78,45 @@ body{
   min-width:var(--tap-min); min-height:var(--tap-min);
 }
 
-.fundo{
-  position:fixed; bottom:0; left:0; right:0; z-index:10;
-  display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
-  padding-bottom:env(safe-area-inset-bottom);
-  background:var(--fundo); border-top:1px solid var(--linha);
-}
-.fundo a{
-  min-height:var(--tap-min); padding:9px 0 11px;
-  display:flex; flex-direction:column; align-items:center; gap:3px;
-  font-size:.68rem; letter-spacing:.04em; color:var(--muted); text-decoration:none;
-}
-/* como as abas do Atelier: a que está aberta ganha o traço e a tinta */
-.fundo a[aria-current="page"]{
-  color:var(--tinta); font-weight:700;
-  box-shadow:inset 0 2px 0 var(--tinta);
-}
-/* a barra do PC não existe no telemóvel */
-.lado,.topo-pesquisa{display:none;}
-.fundo .ico{font-size:1.05rem; line-height:1;}
+/* ---------- o menu --------------------------------------------------------
+   O mesmo do PC: a barra escura com as dez áreas, os ícones e a troca de
+   marca. No telemóvel fica escondida à esquerda e abre-se pelo botão do
+   topo, por cima do ecrã. Era uma barra em baixo com cinco áreas e outros
+   ícones, e as outras cinco só se achavam pelo Perfil (Diogo, 2026-12-23). */
+:root{--escuro:#1b1916; --escuro-2:#2c2925; --escuro-tx:#c9c4bb; --raio-p:10px;}
+.lado{display:flex; flex-direction:column; position:fixed; z-index:30; top:0; bottom:0; left:0; width:min(300px, 84vw);
+  overflow-y:auto; background:var(--escuro); color:var(--escuro-tx);}
+.lado-topo{padding:20px 22px 16px; border-bottom:1px solid var(--escuro-2);}
+.lado-marca{margin:0; color:#fff; font-family:"Simplon Mono",ui-monospace,monospace; font-size:.86rem;
+  letter-spacing:.14em; white-space:nowrap;}
+.lado-empresas{display:flex; align-items:center; gap:8px; margin-top:8px; color:#7d786f; font-size:.88rem;}
+.lado-empresas i{font-style:normal;}
+.lado-empresas button{border:0; background:none; padding:4px 2px; font:inherit; letter-spacing:.05em; color:#8f8a81; cursor:pointer;}
+.lado-empresas button[aria-pressed="true"],.lado-empresas button:hover{color:#fff;}
+.lado-empresas button[aria-pressed="true"]{font-weight:700;}
+.lado-menu{padding:12px 12px 24px;}
+.lado-menu a{min-height:var(--tap-min);}
+.lado-menu div + div{margin-top:10px; padding-top:10px; border-top:1px solid var(--escuro-2);}
+.lado-menu a{display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:var(--raio-p);
+  color:var(--escuro-tx); font-size:.96rem; line-height:1.3; text-decoration:none;}
+.lado-menu a[hidden]{display:none;}
+.lado-menu a:hover{background:var(--escuro-2); color:#fff;}
+.lado-menu a[aria-current="page"]{background:var(--escuro-2); color:#fff; font-weight:600;}
+.lado .ico{width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6;
+  stroke-linecap:round; stroke-linejoin:round;}
+.lado :focus-visible{outline-color:#fff;}
+.lado{transform:translateX(-100%); visibility:hidden; transition:transform .2s ease, visibility 0s linear .2s;
+  padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom);}
+body.menu-aberto .lado{transform:none; visibility:visible; transition:transform .2s ease; box-shadow:8px 0 30px rgba(0,0,0,.25);}
+.menu-fundo{position:fixed; inset:0; z-index:29; background:rgba(0,0,0,.35);}
+body.menu-aberto{overflow:hidden;}
+@media (prefers-reduced-motion:reduce){ .lado,body.menu-aberto .lado{transition:none;} }
+.abrir-menu,.perfil{display:flex; align-items:center; justify-content:center; flex:none;
+  min-width:var(--tap-min); min-height:var(--tap-min); padding:0; border:0; background:none; color:var(--tinta);}
+.abrir-menu{margin-left:-10px;}
+.perfil{margin-right:-10px;}
+.abrir-menu svg,.perfil svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round;}
+.topo-pesquisa{display:none;}
 
 /* ---------- palco ------------------------------------------------------- */
 main{padding:var(--esp); max-width:720px; margin:0 auto;}
@@ -146,6 +166,10 @@ details[open]>summary .fat-nome::before{content:"⌄";}
 .fat-docs .fat-linha{padding:8px 2px 8px 44px; font-size:.86rem;}
 .fat-docs .meta,.fat-tri .meta{font-size:.78rem; font-weight:400; color:var(--muted);}
 .fat-docs .anulada .fat-v{text-decoration:line-through; color:var(--muted);}
+/* «fixos 162.000 € · 13.500 € por mês» não cabia numa linha de telemóvel e
+   empurrava o ecrã para o lado: a média vai por baixo */
+.fat-v:has(.meta){white-space:normal;}
+.fat-v .meta{display:block;}
 
 /* a informação crítica nunca depende só da cor: leva sempre uma palavra */
 .etiq{
@@ -239,7 +263,6 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .acao:hover{background:var(--soft);}
   .acao-forte:hover{background:#000;}
   .acao:disabled:hover{background:var(--soft); cursor:not-allowed;}
-  .fundo a:hover{color:var(--tinta);}
   .linha,.acao,.marca,.perfil{cursor:pointer;}
 }
 
@@ -344,33 +367,16 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 /* Com rato, o desenho do PC começa aos 640: no Windows a escala do ecrã faz
    de uma janela normal uma janela «estreita», e abria a do telemóvel. */
 @media (min-width:900px), (min-width:640px) and (hover:hover) and (pointer:fine){
-  :root{--raio:14px; --raio-p:10px; --escuro:#1b1916; --escuro-2:#2c2925; --escuro-tx:#c9c4bb;
+  :root{--raio:14px; --raio-p:10px;
         --lado:262px; --margem:40px; --acento:#111;}
   :root[data-empresa="opere"]{--acento:#0029bf;}
   body{padding:62px 0 32px var(--lado); font-size:15px;}
 
-  .lado{display:flex; flex-direction:column; position:fixed; z-index:11; top:0; bottom:0; left:0; width:var(--lado);
-    overflow-y:auto; background:var(--escuro); color:var(--escuro-tx);}
-  .lado-topo{padding:20px 22px 16px; border-bottom:1px solid var(--escuro-2);}
-  .lado-marca{margin:0; color:#fff; font-family:"Simplon Mono",ui-monospace,monospace; font-size:.86rem;
-    letter-spacing:.14em; white-space:nowrap;}
-  .lado-empresas{display:flex; align-items:center; gap:8px; margin-top:8px; color:#7d786f; font-size:.88rem;}
-  .lado-empresas i{font-style:normal;}
-  .lado-empresas button{border:0; background:none; padding:4px 2px; font:inherit; letter-spacing:.05em; color:#8f8a81; cursor:pointer;}
-  .lado-empresas button[aria-pressed="true"],.lado-empresas button:hover{color:#fff;}
-  .lado-empresas button[aria-pressed="true"]{font-weight:700;}
-  .lado-menu{padding:12px 12px 24px;}
-  .lado-menu div + div{margin-top:10px; padding-top:10px; border-top:1px solid var(--escuro-2);}
-  .lado-menu a{display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:var(--raio-p);
-    color:var(--escuro-tx); font-size:.96rem; line-height:1.3; text-decoration:none;}
-  .lado-menu a[hidden]{display:none;}
-  .lado-menu a:hover{background:var(--escuro-2); color:#fff;}
-  .lado-menu a[aria-current="page"]{background:var(--escuro-2); color:#fff; font-weight:600;}
-  .lado .ico{width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6;
-    stroke-linecap:round; stroke-linejoin:round;}
-  .lado :focus-visible{outline-color:#fff;}
+  /* o menu fica aberto à esquerda, sem véu nem sombra */
+  .lado{transform:none; visibility:visible; box-shadow:none; width:var(--lado); transition:none;}
+  .menu-fundo,.abrir-menu{display:none !important;}
 
-  .fundo,.topo .marca,.topo .perfil{display:none;}
+  .topo .marca,.topo .perfil{display:none;}
   .topo{left:var(--lado); height:62px; padding:0 var(--margem);}
   .topo-pesquisa{display:block; order:2; width:320px; padding:9px 14px; border:1px solid var(--linha);
     border-radius:var(--raio-p); background:var(--papel); color:var(--muted); font-size:.94rem; line-height:1.3; text-decoration:none;}
@@ -445,6 +451,19 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 }
 @media (min-width:640px) and (max-width:899px) and (hover:hover) and (pointer:fine){
   .post-img{width:96px; height:96px; flex-basis:96px;}
+  /* Uma janela estreita no PC deixa ao conteúdo uns 400 px ao lado do menu:
+     o título e o detalhe na mesma linha partiam-se cada um à sua altura, e
+     as colunas de valores saíam do ecrã (Diogo, 2026-12-23). Aqui empilham,
+     como no telemóvel. */
+  .linha{flex-direction:column; align-items:stretch; gap:2px; position:relative;}
+  .linha .meta,.linha .meta:has(+ .meta){margin-left:0; text-align:left;}
+  .linha .meta + .meta{white-space:normal;}
+  .linha:has(.meta + .meta) .titulo{flex:none;}
+  .linha.com-num,.linha.destacado.com-num{padding-left:58px;}
+  .linha .num,.linha.destacado.com-num .num{position:absolute; left:18px; top:12px;}
+  .linha .etiq{align-self:flex-start;}
+  .fat-linha{grid-template-columns:1fr auto;}
+  .fat-linha .leve{display:none;}
   .cal td{height:88px; padding:0 4px 6px;}
 }
 
@@ -461,7 +480,7 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   background:var(--tinta); color:var(--papel); border-radius:var(--raio); font-size:.86rem;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .a-arrastar,.a-arrastar *{cursor:grabbing !important; -webkit-user-select:none; user-select:none;}
-.cal-aviso{position:fixed; z-index:80; left:50%; transform:translateX(-50%); bottom:84px; margin:0;
+.cal-aviso{position:fixed; z-index:80; left:50%; transform:translateX(-50%); bottom:calc(20px + env(safe-area-inset-bottom)); margin:0;
   display:flex; align-items:center; gap:14px; width:max-content; max-width:calc(100vw - 32px);
   background:var(--papel); box-shadow:0 6px 24px rgba(0,0,0,.18);}
 .cal-aviso .acao{width:auto; min-height:36px; padding:4px 14px; margin:0;}
