@@ -3,7 +3,7 @@
    As colunas do desktop não cabem aqui, e encolhê-las daria uma tabela
    ilegível. O que fica é o que se precisa de saber de pé: em que fase está,
    quem tem a bola e quanto falta faturar. */
-import {esc, euros, fase, vazio, avisoVelho, numerar, celulaDoNumero} from "../formato.js";
+import {esc, euros, fase, vazio, avisoVelho, numerar, celulaDoNumero, emColunas} from "../formato.js";
 
 function financeiroCurto(f){
   if(!f) return "";
@@ -61,16 +61,16 @@ export function render(modelo){
           + ' data-projeto="' + esc(p.id) + '">'
           + celulaDoNumero(numerar(p.folderRef).n)
           + '<span class="titulo">' + esc(numerar(p.name || p.folderRef).nome || "sem nome") + '</span>'
-          + '<span class="meta">' + [fase(p.phase, p.phaseLabel, p.phaseStep),
+          /* No PC a fase e o estado são colunas; no telemóvel, uma frase. */
+          + emColunas([fase(p.phase, p.phaseLabel, p.phaseStep),
             /* «Concluído 5/5 · Concluído» dizia o mesmo duas vezes */
-            p.phaseLabel === p.operationalState ? null : p.operationalState].filter(Boolean).map(esc).join(" · ")
-          + (mun && mun.limite && !passado
-              ? " · câmara até " + esc(mun.limite) : "") + '</span>'
+            [p.phaseLabel === p.operationalState ? null : p.operationalState,
+             mun && mun.limite && !passado ? "câmara até " + mun.limite : null].filter(Boolean).join(" · ")].map(esc))
           + (passado ? '<span class="etiq etiq-vencido">prazo da câmara passado</span>' : '')
           + (modelo.semFinanceiro ? ''
               : (conflito
                   ? '<span class="etiq etiq-bloqueio">honorários a rever</span>'
-                  : (financeiroCurto(p.finance) ? '<span class="meta">' + esc(financeiroCurto(p.finance)) + '</span>' : '')))
+                  : (financeiroCurto(p.finance) ? '<span class="meta val">' + esc(financeiroCurto(p.finance)) + '</span>' : '')))
           + '</button></li>';
       }).join("") + '</ul>';
 }

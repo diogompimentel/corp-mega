@@ -192,7 +192,7 @@ function linha(i, g, modelo, comMarca){
     + ' data-item="' + esc(i.id) + '"'
     + (i.projectId ? ' data-projeto="' + esc(i.projectId) + '"' : '') + '>'
     + '<span class="titulo">' + (muitos ? esc(projeto || dito.titulo)
-        : (primeiroOProjeto ? esc(projeto) + ' <span class="o-que">' + oQue + '</span>' : oQue)) + '</span>'
+        : (primeiroOProjeto ? '<span class="o-nome">' + esc(projeto) + '</span> <span class="o-que">' + oQue + '</span>' : oQue)) + '</span>'
     + '<span class="meta">' + [meta ? esc(meta) : "", marca ? '<b>' + esc(marca) + '</b>' : ""].filter(Boolean).join(" · ") + '</span>'
     + (p ? (tf ? '' : '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>')
          : (i.type === "quality"

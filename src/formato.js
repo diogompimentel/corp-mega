@@ -124,3 +124,12 @@ export function idadeDaFonte(f){
     ? '<div class="velho">' + esc(texto) + '</div>'
     : '<p class="sub">' + esc(texto) + '</p>';
 }
+
+/* Dois detalhes de uma linha de lista: no telemóvel leem-se seguidos, com um
+   ponto entre eles; no PC cada um tem a sua coluna (Diogo, 2026-12-23:
+   «quero tudo alinhado, por colunas»). Recebe HTML já escapado. */
+export function emColunas(partes){
+  return '<span class="meta em-colunas"><span>' + (partes[0] || "") + '</span>'
+    + (partes[0] && partes[1] ? '<span class="sep"> · </span>' : '')
+    + '<span>' + (partes[1] || "") + '</span></span>';
+}

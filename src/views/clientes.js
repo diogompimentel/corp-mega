@@ -1,7 +1,7 @@
 /* CLIENTES — o essencial para ligar ou escrever, agora.
 
    Um cliente das duas marcas aparece uma vez, com as duas. */
-import {esc, vazio, numerar, celulaDoNumero} from "../formato.js";
+import {esc, vazio, numerar, celulaDoNumero, emColunas} from "../formato.js";
 
 export function render(modelo){
   modelo = modelo || {};
@@ -42,12 +42,12 @@ export function render(modelo){
         return '<li class="linha com-num' + (c.id === destaque ? " destacado" : "") + '">'
           + celulaDoNumero(ordem.get(c.id).p)
           + '<span class="titulo">' + esc(c.name || "sem nome") + '</span>'
-          + '<span class="meta">' + [
+          + emColunas([
               /* a lista já é de uma empresa só: a marca diz-se quando são as duas */
-              (c.brands || []).length > 1 ? "CO.RP e OPERE" : "",
-              n ? n + (n === 1 ? " projeto" : " projetos") : "",
-              tel ? '<a href="tel:' + esc(tel) + '">telefonar</a>' : "",
+              [n ? n + (n === 1 ? " projeto" : " projetos") : "",
+               (c.brands || []).length > 1 ? "CO.RP e OPERE" : ""].filter(Boolean).join(" · "),
+              [tel ? '<a href="tel:' + esc(tel) + '">telefonar</a>' : "",
               mail ? '<a href="mailto:' + esc(mail) + '">email</a>' : ""
-            ].filter(Boolean).join(" · ") + '</span></li>';
+              ].filter(Boolean).join(" · ")]) + '</li>';
       }).join("") + '</ul>';
 }

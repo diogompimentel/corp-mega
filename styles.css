@@ -608,6 +608,11 @@ select.ed-leve{color:var(--muted); font-weight:600;}
 .ficha dd{flex:1; margin:0; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px;}
 .ficha .desde{display:inline-flex; align-items:baseline; gap:12px; color:var(--muted); font-size:.86rem; white-space:nowrap;}
 .ficha .desde select.ed{color:var(--tinta); font-size:.98rem;}
+.ficha dd .desde{flex:0 0 100%;}
+.linha .meta a{color:inherit;}
+p.meta{margin:0 0 10px; color:var(--muted); font-size:.86rem;}
+/* só há um valor: vai até à borda, como os totais da tabela por baixo */
+summary.fat-linha>.fat-v:nth-child(2):last-child{grid-column:2/-1;}
 .com-ed{display:flex; align-items:center; gap:10px;}
 .com-ed .linha{flex:1; min-width:0;}
 .com-ed>select.ed{flex:0 0 auto; margin-right:8px; font-size:.86rem;}
@@ -630,7 +635,7 @@ select.ed-leve{color:var(--muted); font-weight:600;}
 .lista-hoje .ha{grid-column:2; grid-row:1; text-align:right; white-space:nowrap; font-size:.86rem; color:var(--muted); font-variant-numeric:tabular-nums;}
 .lista-hoje .etiq{border:0; background:none; padding:0; margin:0; letter-spacing:0; align-self:baseline; white-space:nowrap; font-variant-numeric:tabular-nums;}
 .lista-hoje .linha>.etiq{grid-column:2; grid-row:1;}
-.lista-hoje .ed-prazo{grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px;}
+.lista-hoje .ed-prazo{grid-column:1/-1; display:grid; grid-template-columns:11.5rem minmax(0,1fr); align-items:baseline;}
 .lista-hoje .ed-prazo:not(:has(.etiq)) select.ed{color:var(--muted);}
 .lista-hoje .ed-prazo>select.ed{justify-self:start; margin-right:0;}
 .lista-hoje li.com-ed{display:block;}
@@ -638,18 +643,65 @@ select.ed-leve{color:var(--muted); font-weight:600;}
 .lista-hoje li.com-ed>.ed-prazo{padding:4px 2px 14px;}
 @media (pointer:coarse){ .lista-hoje .ed-prazo select.ed{font-size:16px;} }
 @media (min-width:640px){ .lista-hoje li.com-ed>.ed-prazo{padding-left:18px; padding-right:18px;} }
+/* ---------- a grelha de doze colunas ------------------------------------
+   As mesmas linhas verticais em todas as listas do PC, como no Atelier. */
+@media (min-width:1100px){
+  /* os doze meses à vista */
+  .gastos{table-layout:fixed; width:100%; font-size:.78rem;}
+  .gastos th,.gastos td{padding-left:2px; padding-right:4px; min-width:0;}
+  .gastos tr>:first-child{width:15%;}
+  .gastos .total td.ano:first-of-type{font-size:inherit;}
+}
+@media (min-width:900px){
+  .lista:not(.lista-hoje) .linha{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:0; align-items:baseline; position:relative;}
+  .lista:not(.lista-hoje) .linha>.titulo{grid-column:1/span 4; padding-right:14px;}
+  .lista .linha.com-num>.titulo{padding-left:46px;}
+  .lista .linha.com-num>.num,.lista .linha.destacado.com-num>.num{position:absolute; left:18px; top:12px;}
+  .lista:not(.lista-hoje) .linha>.meta{grid-column:5/-1; margin:0; text-align:left;}
+  .lista .linha>.meta.em-colunas{display:contents;}
+  .em-colunas>.sep{display:none;}
+  .em-colunas>span:first-child{grid-column:5/span 2; padding-right:14px;}
+  .em-colunas>span:last-child{grid-column:7/span 3; padding-right:14px;}
+  .lista:not(.lista-hoje) .linha>.meta:has(+ .meta){grid-column:5/span 4; padding-right:14px;}
+  .lista:not(.lista-hoje) .linha>.meta + .meta,.lista:not(.lista-hoje) .linha>.meta.val{grid-column:9/-1; text-align:right; white-space:normal;}
+  .lista:not(.lista-hoje) .linha>.em-colunas + .meta{grid-column:10/-1;}
+  .lista:not(.lista-hoje) .linha>.etiq{grid-column:10/-1; grid-row:1; justify-self:end;}
+  .lista:not(.lista-hoje) .linha>.etiq + .meta{grid-row:2;}
+  .lista:not(.lista-hoje) .linha>.meta:has(+ .etiq){grid-column:5/span 5; grid-row:1; padding-right:14px;}
+  .lista:not(.lista-hoje) li.com-ed{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:0; padding:0 18px;}
+  .lista:not(.lista-hoje) li.com-ed>.linha{grid-column:1/span 10; grid-template-columns:repeat(10,minmax(0,1fr)); padding:12px 0;}
+  .lista:not(.lista-hoje) li.com-ed>.linha>.etiq{grid-column:9/-1; justify-self:start;}
+  .lista:not(.lista-hoje) li.com-ed>.linha>.meta{grid-column:5/span 4;}
+  .lista:not(.lista-hoje) li.com-ed>select.ed{grid-column:11/-1; justify-self:start; margin-right:0;}
+  /* a ficha: quatro campos em coluna, o nome por cima */
+  .ficha{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:16px 22px; background:var(--papel); border:1px solid var(--linha); border-radius:var(--raio);}
+  .ficha>div{display:block; padding:0 14px 0 0; border:0; min-width:0;}
+  .ficha dd{flex-direction:column; flex-wrap:nowrap; align-items:flex-start; gap:0; margin-top:2px;}
+  .ficha .desde{gap:9px;}
+  .passo{max-width:none;}
+  .passo-barra{gap:12px;}
+  .passo-barra span{height:6px;}
+  /* o dinheiro cai nas mesmas quatro colunas */
+  .cartao>.dinheiro tbody,.cartao .mais .dinheiro tbody{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px 0;}
+  .cartao .dinheiro tr{display:block; min-width:0;}
+  .cartao .dinheiro td,.cartao .dinheiro td:last-child{display:block; padding:0 14px 0 0; border:0; text-align:left;}
+  .cartao .dinheiro td:first-child{color:var(--muted); font-size:.86rem;}
+  .cartao .dinheiro td:last-child{font-size:.98rem;}
+  .cartao .dinheiro td select.ed,.cartao .dinheiro td input.ed{text-align:left; text-align-last:left;}
+}
 @media (min-width:1280px){
-  .lista-hoje .linha{grid-template-columns:minmax(9rem,11rem) minmax(14rem,1fr) 17.25rem 4.5rem;}
-  .lista-hoje .linha .titulo .o-que,.lista-hoje .linha .ed-acao{grid-column:2; grid-row:1;}
-  .lista-hoje .linha .ed-prazo{grid-column:3; grid-row:1;}
-  .lista-hoje .ed-prazo{display:grid; grid-template-columns:9.5rem minmax(0,1fr); gap:0;}
-  .lista-hoje .linha .meta{grid-column:2; grid-row:2;}
+  .lista-hoje .linha,.lista-hoje li.com-ed{grid-template-columns:repeat(12,minmax(0,1fr)); gap:0;}
+  .lista-hoje .linha>.titulo:not(:has(.o-que)),.lista-hoje .o-nome{grid-column:1/span 3; padding-right:14px;}
+  .lista-hoje .linha .titulo .o-que,.lista-hoje .linha .ed-acao{grid-column:4/span 4; grid-row:1;}
+  .lista-hoje .linha .ed-prazo{grid-column:8/span 4; grid-row:1;}
+  .lista-hoje .ed-prazo{display:grid; grid-template-columns:55% minmax(0,1fr); gap:0;}
+  .lista-hoje .linha .meta{grid-column:4/span 4; grid-row:2;}
   .lista-hoje .linha .meta:empty{display:none;}
-  .lista-hoje .ha{grid-column:4;}
-  .lista-hoje .linha>.etiq{grid-column:3; grid-row:1; padding-left:9.5rem;}
-  .lista-hoje li.com-ed{display:grid; grid-template-columns:minmax(0,1fr) calc(21.75rem + 14px); gap:14px; align-items:baseline;}
-  .lista-hoje li.com-ed .linha{padding:12px 0 12px 18px; grid-template-columns:minmax(9rem,11rem) minmax(14rem,1fr);}
-  .lista-hoje li.com-ed>.ed-prazo{grid-column:2; padding:0 18px 0 0;}
+  .lista-hoje .ha{grid-column:12;}
+  .lista-hoje .linha>.etiq{grid-column:11/-1; grid-row:1; justify-self:end;}
+  .lista-hoje li.com-ed{display:grid; align-items:baseline; padding:0 18px;}
+  .lista-hoje li.com-ed .linha{grid-column:1/span 7; padding:12px 0; grid-template-columns:repeat(7,minmax(0,1fr));}
+  .lista-hoje li.com-ed>.ed-prazo{grid-column:8/span 4; padding:0;}
 }
 
 /* honorários e tarefa nova, no próprio valor (2026-12-23) */

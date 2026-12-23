@@ -71,7 +71,8 @@ function porAnos(faturacao){
 const CURTOS = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const MES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto",
              "setembro","outubro","novembro","dezembro"];
-const v = x => typeof x === "number" ? esc(euros(x)) : '<span class="leve">–</span>';
+/* a moeda diz-se uma vez, em cima da tabela, e os doze meses cabem */
+const v = x => typeof x === "number" ? esc(euros(x).replace(/\s*€$/, "")) : '<span class="leve">–</span>';
 
 export function gastosPorAno(anos){
   return (anos || []).filter(a => a && a.months).sort((a, b) => b.year - a.year).map(a => {
@@ -108,14 +109,14 @@ function blocoGastos(lista){
     + meses.map(m => '<td>' + v(l.meses[m]) + '</td>').join("") + '</tr>';
   return '<h2>Gastos</h2><p class="meta">O que saiu da conta do banco'
     + (/^\d{4}-\d{2}$/.test(ate) ? ', até ' + MES[+ate.slice(5) - 1] + ' de ' + ate.slice(0, 4) : '')
-    + '. Contabilidade, luz, internet, programas e equipamento sem o IVA, que o atelier recupera.</p><div class="cartao faturacao">'
+    + '. Contabilidade, luz, internet, programas e equipamento sem o IVA, que o atelier recupera. Valores em euros.</p><div class="cartao faturacao">'
     + anos.map((a, i) => {
         const de = g => a.linhas.filter(l => l.grupo === g);
         const titulo = x => '<tr class="fora"><th scope="row">' + x + '</th><td></td><td></td>'
           + a.meses.map(() => '<td></td>').join("") + '</tr>';
         const projeto = de("projeto"), fora = de("fora");
         return '<details class="fat-ano"' + (i === 0 ? " open" : "") + '><summary class="fat-linha">'
-          + '<span class="fat-nome">' + esc(a.ano) + '</span><span class="fat-v">fixos ' + v(a.fixo.total)
+          + '<span class="fat-nome">' + esc(a.ano) + '</span><span class="fat-v">fixos ' + esc(euros(a.fixo.total))
           + ' <span class="meta">' + esc(euros(a.fixo.media)) + ' por mês</span></span></summary>'
           + '<div class="gastos-rolo"><table class="gastos"><thead><tr><th></th><th class="ano">Ano</th>'
           + '<th class="ano">Média</th>' + a.meses.map(m => '<th>' + CURTOS[+m - 1] + '</th>').join("")
@@ -178,7 +179,7 @@ export function render(modelo){
               + ' data-projeto="' + esc(p.id) + '">'
               + celulaDoNumero(numerar(p.folderRef).n)
               + '<span class="titulo">' + esc(numerar(p.name || p.folderRef).nome) + '</span>'
-              + '<span class="meta">' + esc(euros(p.finance.toInvoice)) + ' por faturar</span>'
+              + '<span class="meta val">' + esc(euros(p.finance.toInvoice)) + ' por faturar</span>'
               + '</button></li>').join("") + '</ul>'
         : '');
 }
