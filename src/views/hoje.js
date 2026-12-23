@@ -8,6 +8,7 @@
    Só entra o que exige uma decisão ou um gesto. Um projeto suspenso é um
    facto; não é uma ação, e não vem para aqui ocupar o polegar. */
 import {esc, prazo, vazio, avisoVelho, euros} from "../formato.js";
+import {comVerbo} from "../verbos.js";
 
 const RAZAO = {
   task:"tarefa", meeting:"reunião", quality:"dados por resolver",
@@ -131,7 +132,8 @@ function acaoDaQualidade(i){
 }
 function cabecaDoGrupo(g){
   const acao = acaoDaQualidade(g.itens[0]);
-  return '<h3 class="hoje-tarefa">' + esc(acao || partes(g.titulo).titulo) + ' · ' + g.itens.length
+  const verbo = !acao && g.itens[0].type === "next-action";
+  return '<h3 class="hoje-tarefa">' + (verbo ? comVerbo(partes(g.titulo).titulo) : esc(acao || partes(g.titulo).titulo)) + ' · ' + g.itens.length
     + (acao ? '<span>' + esc(g.titulo) + '</span>' : '') + '</h3>';
 }
 function linha(i, g, modelo, comMarca){
@@ -161,7 +163,7 @@ function linha(i, g, modelo, comMarca){
   return '<li><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
     + ' data-item="' + esc(i.id) + '"'
     + (i.projectId ? ' data-projeto="' + esc(i.projectId) + '"' : '') + '>'
-    + '<span class="titulo">' + esc(muitos ? (projeto || dito.titulo) : dito.titulo) + '</span>'
+    + '<span class="titulo">' + (muitos ? esc(projeto || dito.titulo) : (i.type === "next-action" && !acao ? comVerbo(dito.titulo) : esc(dito.titulo))) + '</span>'
     + '<span class="meta">' + esc(meta) + (marca ? ' · <b>' + esc(marca) + '</b>' : '') + '</span>'
     + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>'
          : (i.type === "quality"

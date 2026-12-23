@@ -285,6 +285,14 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .mais>summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:var(--tap-min);display:flex;align-items:center}
 
 
+/* o verbo da próxima ação, em destaque no Hoje; o resto lê-se mais leve */
+.verbo{display:inline-block; margin-right:2px; padding:1px 7px; border-radius:999px;
+  background:var(--tinta); color:var(--fundo); font-size:.72em; font-weight:700;
+  letter-spacing:.06em; text-transform:uppercase; vertical-align:.12em;}
+.titulo:has(.verbo),.hoje-tarefa:has(.verbo){font-weight:500;}
+/* aguardar é a bola do lado de outros: só o contorno */
+.verbo[data-verbo="aguardar"]{background:transparent; color:var(--tinta); box-shadow:inset 0 0 0 1px var(--tinta);}
+
 /* o trabalho que se repete em vários projetos */
 .hoje-tarefa{margin:14px 0 6px; font-size:.92rem; font-weight:600; letter-spacing:0; text-transform:none;}
 .hoje-tarefa span{display:block; margin-top:2px; font-size:.8rem; font-weight:400; color:var(--muted);}
