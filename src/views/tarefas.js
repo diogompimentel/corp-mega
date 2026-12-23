@@ -22,12 +22,13 @@ export function render(modelo){
     + 'data-acao="nova-tarefa">Nova tarefa</button></div>'
     + '<ul class="lista">' + tarefas.map(t => {
         const p = prazo(t.dueAt, modelo.now);
-        return '<li><button type="button" class="linha" data-acao="concluir-tarefa"'
+        const ed = modelo.prazoDaTarefa ? modelo.prazoDaTarefa(t) : "";
+        return '<li' + (ed ? ' class="com-ed"' : '') + '><button type="button" class="linha" data-acao="concluir-tarefa"'
           + ' data-item="' + esc(t.id) + '">'
           + '<span class="titulo">' + esc(t.title || t.titulo || "tarefa") + '</span>'
           + '<span class="meta">' + esc(nome(t.projectId) || "sem projeto")
           + (t.pendente ? " · por sincronizar" : "") + '</span>'
           + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>' : '')
-          + '</button></li>';
+          + '</button>' + ed + '</li>';
       }).join("") + '</ul>';
 }

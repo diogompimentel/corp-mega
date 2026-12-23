@@ -453,8 +453,10 @@ function municipal(m){
 }
 
 function entrega(d){
-  if(!d || typeof d !== "object" || !texto(d.limite)) return null;
-  return {fase:texto(d.fase), semanas:num(d.semanas), desde:texto(d.desde),
+  if(!d || typeof d !== "object" || !texto(d.fase)) return null;
+  /* sem limite não há prazo, mas o início continua a poder editar-se */
+  return {fase:texto(d.fase), semanas:num(d.semanas), semanasEscritas:num(d.semanasEscritas),
+          semanasProposta:num(d.semanasProposta), desde:texto(d.desde),
           limite:texto(d.limite), fonte:texto(d.fonte)};
 }
 
@@ -1286,12 +1288,11 @@ function item(dados){
     dueSource: dados.dueSource || null
   };
 }
-/* «Visitar — Obra concluída, a 30-12»: a data escrita no fim da ação vai
-   para a coluna do prazo, e a frase fica como as outras (Diogo, 2026-12-23).
-   Sem ano, é o que deixa a data mais perto de hoje. Uma data impossível, ou
-   um «hoje» que não se sabe, e a frase fica como está escrita. */
-function dataNaAcao(titulo, agora){
-  var m = String(titulo || "").match(/^(.*\S?),\s+a\s+(\d{1,2})[-\/](\d{1,2})(?:[-\/](\d{4}))?\s*$/);
+/* «Visitar — Obra concluída, a 30-12»: a data escrita no fim da ação é o
+   prazo dela. Sem ano, é o que a deixa mais perto de hoje; impossível, ou
+   sem «hoje», a frase fica como está. */
+NUC.dataNaAcao = function(texto, agora){
+  var m = String(texto || "").match(/^(.*\S?),\s+a\s+(\d{1,2})[-\/](\d{1,2})(?:[-\/](\d{4}))?\s*$/);
   if(!m) return null;
   var hoje = agora ? new Date(agora).getTime() : NaN;
   if(!m[4] && isNaN(hoje)) return null;
@@ -1304,7 +1305,7 @@ function dataNaAcao(titulo, agora){
     if(longe < dist){ dist = longe; melhor = d.toISOString().slice(0, 10); }
   });
   return melhor ? {titulo:m[1].trim(), data:melhor} : null;
-}
+};
 function projetoDe(projetos, id){
   var achado = null;
   (projetos || []).forEach(function(p){ if(!achado && p && p.id === id) achado = p; });
@@ -1492,7 +1493,7 @@ NUC.itensDeHoje = function(dados){
       /* Uma entrega tem o prazo que a proposta lhe deu, contado desde o
          início da fase. Só «Entregar»: o prazo é da fase, e «Pedir
          orçamentos» não é a entrega dela. */
-      var escrita = dataNaAcao(p.nextAction, agora);
+      var escrita = NUC.dataNaAcao(p.nextAction, agora);
       /* a data escrita por alguém vale mais do que a conta */
       var prazo = escrita ? escrita.data
         : (/^\s*entregar\b/i.test(p.nextAction) && p.delivery && p.delivery.limite)
@@ -1940,6 +1941,85 @@ NUC.faseAtual = function(proj){
             porque:u.porque || "escrita no projeto"};
   }
   return NUC.faseDeduzida(proj);
+};
+
+/* ---------- o prazo da fase em curso -------------------------------------
+   Início, semanas e entrega, para se poderem editar (Diogo, 2026-12-23). As
+   semanas guardam-se no registo da própria fase: mudando a fase, ficam com
+   a que lhes pertence. Num registo, «semanas» ausente quer dizer «as da
+   proposta»; zero quer dizer «sem prazo»; um número manda sobre a proposta. */
+NUC.serieDaFaseAtual = function(proj){
+  var l = NUC.linhaDoProjeto(proj).linha;
+  var regs = (Array.isArray(proj && proj.fases) ? proj.fases : [])
+    .filter(function(f){ return f && f.fase && dia(f.desde); })
+    .sort(function(a, b){ var x = dia(a.desde), y = dia(b.desde); return x < y ? -1 : (x > y ? 1 : 0); });
+  if(!regs.length) return {fase:null, registos:[], anterior:null};
+  var fase = idFaseLegivel(l, regs[regs.length - 1].fase), k = regs.length;
+  while(k > 0 && idFaseLegivel(l, regs[k - 1].fase) === fase) k--;
+  return {fase:fase, registos:regs.slice(k), anterior:k ? regs[k - 1] : null};
+};
+NUC.limiteDaEntrega = function(inicio, semanas){
+  var d = dia(inicio), n = Number(semanas);
+  if(!d || !(n > 0)) return null;
+  var t = Date.parse(d + "T12:00:00Z");
+  return isNaN(t) ? null : new Date(t + Math.round(n * 7) * 86400000).toISOString().slice(0, 10);
+};
+NUC.prazoDaFase = function(proj, daProposta, ficheiro){
+  var s = NUC.serieDaFaseAtual(proj);
+  if(!s.fase) return null;
+  var escritas = null;
+  s.registos.forEach(function(r){ if(typeof r.semanas === "number") escritas = r.semanas; });
+  var proposta = (typeof daProposta === "number" && daProposta > 0) ? daProposta : null;
+  var semanas = escritas !== null ? escritas : proposta;
+  var desde = dia(s.registos[0].desde), limite = NUC.limiteDaEntrega(desde, semanas);
+  var quantas = semanas + (semanas === 1 ? " semana" : " semanas");
+  return {fase:s.fase, semanas:semanas, semanasEscritas:escritas, semanasProposta:proposta,
+          desde:desde, limite:limite,
+          fonte:!limite ? null : "calculado: " + quantas
+            + (escritas !== null ? " escritas pelo atelier"
+                                 : " na proposta" + (ficheiro ? " «" + ficheiro + "»" : ""))
+            + ", desde " + desde};
+};
+/* Corrigir o início não é entrar outra vez na fase. Não pode ficar antes da
+   fase anterior: a cronologia ordena-se pelas datas, e a troca faria da
+   anterior a fase em curso. */
+NUC.definirPrazoDaFase = function(proj, dados, opts){
+  dados = dados || {}; opts = opts || {};
+  var s = NUC.serieDaFaseAtual(proj), mexeu = false;
+  if(!s.fase) return {ok:false, razao:"sem-fase", porque:"Escolha primeiro a fase e a data de início."};
+  var temSemanas = dados.semanas !== undefined, n = null;
+  if(temSemanas && dados.semanas !== null && dados.semanas !== ""){
+    n = Number(dados.semanas);
+    if(!isFinite(n) || n < 0 || n > 260 || Math.floor(n) !== n)
+      return {ok:false, razao:"semanas-invalidas", porque:"As semanas são um número inteiro, de 0 a 260."};
+  }
+  if(dados.inicio){
+    var novo = dia(dados.inicio);
+    if(!novo) return {ok:false, razao:"data-invalida", porque:"A data de início não é uma data."};
+    if(s.anterior && novo < dia(s.anterior.desde))
+      return {ok:false, razao:"antes-da-fase-anterior",
+              porque:"A fase anterior começou a " + dia(s.anterior.desde) + ": esta não pode começar antes."};
+    var antes = dia(s.registos[0].desde);
+    if(novo !== antes){
+      s.registos.forEach(function(r, i){ if(i === 0 || dia(r.desde) < novo) r.desde = novo; });
+      NUC.evento(proj, "fase", NUC.rotuloDaFase(NUC.linhaDoProjeto(proj).linha, s.fase)
+        + ": início corrigido de " + antes + " para " + novo, opts.em || null, opts.por || null);
+      mexeu = true;
+    }
+  }
+  if(temSemanas){
+    var atuais = null;
+    s.registos.forEach(function(r){ if(typeof r.semanas === "number") atuais = r.semanas; });
+    if(atuais !== n){
+      s.registos.forEach(function(r){ delete r.semanas; });
+      if(n !== null) s.registos[s.registos.length - 1].semanas = n;
+      NUC.evento(proj, "fase", NUC.rotuloDaFase(NUC.linhaDoProjeto(proj).linha, s.fase)
+        + (n === null ? ": prazo pelas semanas da proposta" : n === 0 ? ": sem prazo de entrega"
+           : ": prazo de " + n + (n === 1 ? " semana" : " semanas")), opts.em || null, opts.por || null);
+      mexeu = true;
+    }
+  }
+  return {ok:true, mexeu:mexeu};
 };
 
 /* ---------- as horas de cada fase ---------------------------------------
@@ -2562,6 +2642,10 @@ NUC.juntarProximaAcao = function(verbo, oque, original){
   if(!o) return "";
   return v ? (v + " — " + o) : o;
 };
+NUC.acaoComData = function(texto, iso){
+  var m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/), t = String(texto || "").trim();
+  return (t && m) ? (t + ", a " + m[3] + "-" + m[2] + "-" + m[1]) : t;
+};
 /* O que falta para a frase ser uma ação: o verbo e o quê. Uma frase antiga
    sem verbo da lista lê-se, mas não se grava outra assim. */
 NUC.faltaNaProximaAcao = function(verbo, oque){
@@ -2661,6 +2745,310 @@ NUC.estadosDeProjetos = function(entradas, hoje){
   return {porEstado:porEstado, projetos:contados, em:hoje || null};
 };
 
+})();
+
+
+/* ---- nucleo/editaveis.js ---- */
+/* =======================================================================
+   EDITAR NO SÍTIO — O VALOR É A CAIXA DE OPÇÕES
+
+   «Não quero folha de editar: quero que as opções sejam editáveis» (Diogo,
+   2026-12-23). A data, as semanas, a fase, o estado e a ação que se leem no
+   ecrã são eles próprios uma caixa: abre-se, escolhe-se, está gravado.
+
+   Está aqui, e não em cada ecrã, para o Atelier e o telemóvel oferecerem as
+   mesmas opções e gravarem o mesmo. Três partes:
+
+     controlosDoProjeto   o que se pode escolher, já em HTML
+     mudancaEditavel      da escolha aos campos que mudam
+     editarProjeto        os campos no processo — o Atelier chama-o na
+                          gravação, o Mac ao aplicar o comando do telemóvel
+
+   Só «ligarEditaveis» toca no ecrã, e só no pedaço que lhe derem.
+   ======================================================================= */
+(function(){
+"use strict";
+var NUC = window.NUC || (window.NUC = {});
+
+var MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+var SEMANAS = [1,2,3,4,5,6,7,8,9,10,11,12,16,20,24];
+var OUTRA = "*";
+var ESTADOS = ["A aguardar cliente", "A aguardar Câmara", "A aguardar terceiros",
+               "Ação CO.RP", "Ação OPERE", "Suspenso", "Concluído"];
+/* o que cada verbo costuma pedir; o que faltar escreve-se em «outra coisa» */
+var SUGESTOES = {
+  Entregar:["Estudo prévio","PIP","Licenciamento","Especialidades","Execução","Telas finais"],
+  Enviar:["Proposta de honorários","Elementos à Câmara","Desenhos ao cliente"],
+  Pedir:["Orçamentos a empreiteiros","Levantamento","Especialidades","Elementos ao cliente"],
+  Aguardar:["Aprovação do cliente","Decisão da Câmara","Especialidades","Levantamento","Início dos trabalhos","Conclusão da obra"],
+  Reunir:["Cliente","Câmara","Especialidades","Empreiteiro"],
+  Visitar:["Obra","Obra concluída","Terreno"],
+  Rever:["Estudo prévio","Licenciamento","Execução","Especialidades"],
+  Faturar:["Adjudicação","Entrega da fase","O que falta"]
+};
+var SUGESTOES_OPERE = {
+  Entregar:["Testes","Draft 1","Draft 2","Imagens finais"],
+  Enviar:["Orçamento","Proposta de honorários","Draft"],
+  Pedir:["Modelo 3D","Desenhos","Comentários"],
+  Aguardar:["Adjudicação","Modelo 3D","Comentários","Aprovação do cliente"],
+  Rever:["Draft 1","Draft 2","Imagens finais"]
+};
+
+function esc(s){
+  return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function dia(v){ var m = String(v == null ? "" : v).match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null; }
+function hojeDe(agora){
+  var d = agora ? new Date(agora) : new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function somar(iso, dias){ return new Date(Date.parse(iso + "T12:00:00Z") + dias * 86400000).toISOString().slice(0, 10); }
+function curto(iso, hoje){
+  var m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return (+m[3]) + " " + MESES[+m[2] - 1] + (m[1] !== hoje.slice(0, 4) ? " " + m[1] : "");
+}
+function semanas(n){ return n + (n === 1 ? " semana" : " semanas"); }
+function maiuscula(t){ t = String(t || ""); return t.charAt(0).toUpperCase() + t.slice(1); }
+function igual(a, b){ return String(a || "").toLowerCase() === String(b || "").toLowerCase(); }
+
+function opcao(v, r, atual){
+  return '<option value="' + esc(v) + '"' + (v === atual ? " selected" : "") + '>' + esc(r) + '</option>';
+}
+/* «livre» diz o que aparece quando se escolhe «outra»: uma data ou um texto */
+function caixa(alvo, campo, rotulo, corpo, livre, valorLivre, classe){
+  return '<select class="ed' + (classe ? " " + classe : "") + '" data-ed="' + campo + '" data-ed-alvo="' + esc(alvo) + '"'
+    + (livre ? ' data-ed-livre="' + livre + '" data-ed-valor="' + esc(valorLivre || "") + '"' : '')
+    + ' aria-label="' + esc(rotulo) + '">' + corpo + '</select>';
+}
+function grupo(rotulo, corpo){ return corpo ? '<optgroup label="' + esc(rotulo) + '">' + corpo + '</optgroup>' : ""; }
+
+/* uma data que já passou — início de fase, desde quando se espera */
+function caixaDeInicio(alvo, campo, rotulo, atual, hoje, prefixo){
+  var h = atual ? opcao(atual, prefixo + curto(atual, hoje), atual) : opcao("", "por saber", "");
+  [[0,"Hoje"],[7,"Há 1 semana"],[14,"Há 2 semanas"],[28,"Há 4 semanas"]].forEach(function(x){
+    var d = somar(hoje, -x[0]);
+    if(d !== atual) h += opcao(d, x[1] + " · " + curto(d, hoje), null);
+  });
+  return caixa(alvo, campo, rotulo, h + opcao(OUTRA, "Outra data…", null), "date", atual || hoje);
+}
+function datasProximas(hoje, atual, prefixo){
+  return [[0,"Hoje"],[7,"Daqui a 1 semana"],[14,"Daqui a 2 semanas"],[28,"Daqui a 4 semanas"]].map(function(x){
+    var d = somar(hoje, x[0]);
+    return d === atual ? "" : opcao(prefixo + d, x[1] + " · " + curto(d, hoje), null);
+  }).join("");
+}
+
+function lerAcao(p, agora){
+  var texto = String(p.nextAction || "").trim();
+  var d = NUC.dataNaAcao(texto, agora || new Date().toISOString());
+  var base = d ? d.titulo : texto, s = NUC.separarProximaAcao(base);
+  return {base:base, data:d ? d.data : null, verbo:s.verbo, oque:s.oque};
+}
+function opcoesDoQue(p, verbo, atual){
+  var lista = ((p.brand === "opere" ? SUGESTOES_OPERE[verbo] : null) || SUGESTOES[verbo] || []).slice();
+  if(atual && !lista.some(function(x){ return igual(x, atual); })) lista.unshift(maiuscula(atual));
+  var escolhido = lista.filter(function(x){ return igual(x, atual); })[0] || "";
+  return (escolhido ? "" : opcao("", "o quê?", "")) + lista.map(function(x){ return opcao(x, x, escolhido); }).join("")
+    + opcao(OUTRA, "Outra coisa…", null);
+}
+NUC.opcoesDoQue = opcoesDoQue;
+
+function caixaDoPrazo(p, a, hoje){
+  var d = p.delivery || {}, entrega = a.verbo === "Entregar", atual = "sem", h = "";
+  var limiteDe = function(n){ return NUC.limiteDaEntrega(d.desde, n); };
+  if(a.data) atual = "d:" + a.data;
+  else if(entrega && d.limite)
+    atual = (typeof d.semanasEscritas === "number") ? "s" + d.semanasEscritas : "proposta";
+  h += opcao("sem", "sem prazo", atual);
+  if(a.data) h += opcao(atual, curto(a.data, hoje), atual);
+  if(entrega && d.desde){
+    var lista = SEMANAS.slice(), escritas = d.semanasEscritas, g = "";
+    if(escritas > 0 && lista.indexOf(escritas) < 0) lista = lista.concat([escritas]).sort(function(x, y){ return x - y; });
+    if(d.semanasProposta)
+      g += opcao("proposta", curto(limiteDe(d.semanasProposta), hoje) + " · " + semanas(d.semanasProposta)
+        /* escolhida, o número de semanas basta; na lista diz de onde vem */
+        + (atual === "proposta" ? "" : " (proposta)"), atual);
+    lista.forEach(function(n){ g += opcao("s" + n, curto(limiteDe(n), hoje) + " · " + semanas(n), atual); });
+    h += grupo("Semanas desde " + curto(d.desde, hoje), g);
+  }
+  h += grupo("Data certa", datasProximas(hoje, a.data, "d:") + opcao(OUTRA, "Outra data…", null));
+  return caixa(p.id, "prazo", "Prazo", h, "date", a.data || d.limite || hoje);
+}
+
+/* ---------- o que se mostra ---------------------------------------------
+   Cada chave é o HTML de um valor editável, para o ecrã pôr onde o valor
+   já estava. «p» é o projeto canónico. */
+NUC.controlosDoProjeto = function(p, agora){
+  if(!p || !p.id || !p.folderRef) return null;
+  var hoje = hojeDe(agora), a = lerAcao(p, agora), opere = p.brand === "opere", d = p.delivery || {};
+  var fases = NUC.fasesDaLinha(opere ? "opere" : "corp");
+  var temFase = fases.some(function(f){ return f.id === p.phase; });
+  var estados = ESTADOS.filter(function(e){ return e !== (opere ? "Ação CO.RP" : "Ação OPERE"); });
+  var temEstado = estados.indexOf(p.operationalState) >= 0;
+  return {
+    verbo:caixa(p.id, "verbo", "O que é preciso fazer",
+      (a.verbo ? "" : opcao("", "ação?", "")) + NUC.VERBOS_DA_ACAO.map(function(v){ return opcao(v, v, a.verbo); }).join(""),
+      null, null, "ed-verbo" + (a.verbo === "Aguardar" ? " ed-leve" : "")),
+    oque:caixa(p.id, "oque", "O quê", opcoesDoQue(p, a.verbo, a.oque), "text", a.oque),
+    prazo:p.nextAction ? caixaDoPrazo(p, a, hoje) : "",
+    fase:caixa(p.id, "fase", "Fase", (temFase ? "" : opcao("", "fase por saber", ""))
+      + fases.map(function(f){ return opcao(f.id, f.rotulo, p.phase); }).join("")),
+    inicio:temFase ? caixaDeInicio(p.id, "inicio", "Início da fase", dia(d.desde), hoje, "") : "",
+    estado:caixa(p.id, "estado", "Estado", (temEstado ? "" : opcao("", p.operationalState || "estado por saber", ""))
+      + estados.map(function(e){ return opcao(e, e, p.operationalState); }).join("")),
+    desde:temEstado ? caixaDeInicio(p.id, "estadoDesde", "Neste estado desde", dia(p.waitingSince), hoje, "") : ""
+  };
+};
+/* a mesma caixa do prazo, para uma tarefa */
+NUC.controloDaTarefa = function(t, agora){
+  if(!t || !t.id) return "";
+  var hoje = hojeDe(agora), atual = dia(t.dueAt || t.prazo);
+  return caixa(t.id, "tarefa", "Prazo da tarefa", opcao("sem", "sem prazo", atual ? "" : "sem")
+    + (atual ? opcao("d:" + atual, curto(atual, hoje), "d:" + atual) : "")
+    + datasProximas(hoje, atual, "d:") + opcao(OUTRA, "Outra data…", null), "date", atual || hoje);
+};
+
+/* ---------- da escolha ao que muda ---------------------------------------
+   Devolve {campos} para gravar, {erro} para mostrar, ou {espera:true}: um
+   verbo sem «o quê» ainda não é uma ação. */
+NUC.mudancaEditavel = function(p, campo, valor, agora, verboNoEcra){
+  var a = lerAcao(p, agora), v = String(valor == null ? "" : valor).trim();
+  if(campo === "verbo" || campo === "oque"){
+    var verbo = campo === "verbo" ? v : (verboNoEcra || a.verbo), oque = campo === "oque" ? v : a.oque;
+    if(campo === "verbo" && !oque) return {espera:true};
+    var falta = NUC.faltaNaProximaAcao(verbo, oque);
+    if(falta) return {erro:falta};
+    var nova = NUC.juntarProximaAcao(verbo, oque), critica = NUC.criticaDaProximaAcao(nova);
+    if(critica) return {erro:critica};
+    return {campos:{proximaAcao:a.data ? NUC.acaoComData(nova, a.data) : nova}};
+  }
+  if(campo === "prazo"){
+    if(!a.base) return {erro:"Escolha primeiro a próxima ação."};
+    var c = {}, d = p.delivery || {}, data = v.replace(/^d:/, "");
+    if(dia(data)) return {campos:{proximaAcao:NUC.acaoComData(a.base, dia(data))}};
+    if(a.data) c.proximaAcao = a.base;
+    if(v === "proposta") c.semanas = null;
+    else if(/^s\d+$/.test(v)) c.semanas = +v.slice(1);
+    else if(v === "sem"){ if(a.verbo === "Entregar" && (d.semanasProposta || d.semanasEscritas)) c.semanas = 0; }
+    else return {erro:"Isso não é uma data."};
+    return {campos:c};
+  }
+  if(campo === "fase") return v ? {campos:{fase:v}} : {espera:true};
+  if(campo === "estado") return v ? {campos:{estado:v}} : {espera:true};
+  if(campo === "inicio" || campo === "estadoDesde"){
+    if(!v) return {espera:true};
+    if(!dia(v)) return {erro:"Isso não é uma data."};
+    if(dia(v) > hojeDe(agora)) return {erro:"Ainda não aconteceu: a data não pode ser depois de hoje."};
+    return {campos:campo === "inicio" ? {inicio:dia(v), fase:p.phase}
+                                      : {estado:p.operationalState, estadoDesde:dia(v)}};
+  }
+  return {erro:"Não sei mudar «" + campo + "»."};
+};
+
+/* ---------- os campos no processo ----------------------------------------
+   Ou entram todos ou nenhum: quem chama só grava com «ok». */
+NUC.editarProjeto = function(proj, c, opts){
+  c = c || {}; opts = opts || {};
+  var hoje = opts.dia || hojeDe(), mexeu = false, mau = null;
+  function passar(r){
+    if(!r || !r.ok) mau = mau || {ok:false, razao:(r && r.razao) || "sem-razao", porque:(r && r.porque) || null};
+    else if(r.mexeu !== false) mexeu = true;
+  }
+  var fase = c.fase ? String(c.fase) : null, agora = NUC.faseAtual(proj).fase;
+  if(fase && fase !== agora)
+    passar(NUC.definirFase(proj, fase, {desde:c.inicio || hoje, por:opts.por, porque:opts.porque}));
+  else if(c.inicio && !NUC.serieDaFaseAtual(proj).fase)
+    passar(NUC.definirFase(proj, fase || agora, {desde:c.inicio, por:opts.por, porque:opts.porque}));
+  if(!mau && (c.inicio || c.semanas !== undefined))
+    passar(NUC.definirPrazoDaFase(proj, {inicio:c.inicio, semanas:c.semanas}, {por:opts.por}));
+  if(!mau && c.estado){
+    var par = NUC.doEstadoOperacionalCanonico(c.estado) || {estado:String(c.estado)};
+    var dados = {estado:par.estado, porque:opts.porque};
+    if(par.aguarda !== undefined) dados.aguarda = par.aguarda;
+    if(c.estadoDesde) dados.desde = c.estadoDesde;
+    passar(NUC.definirEstadoOperacional(proj, dados, {por:opts.por, desde:c.estadoDesde || hoje}));
+  }
+  if(!mau && c.proximaAcao)
+    passar(NUC.definirEstadoOperacional(proj, {proximaAcao:String(c.proximaAcao), porque:opts.porque}, {por:opts.por, desde:hoje}));
+  return mau || {ok:true, mexeu:mexeu};
+};
+
+/* O mesmo no projeto canónico: o telemóvel mostra já o que se escolheu,
+   antes de o Mac o escrever no processo. */
+NUC.editarCanonico = function(p, c, agora){
+  var hoje = hojeDe(agora), r = Object.assign({}, p), d = Object.assign({}, p.delivery || {});
+  if(c.proximaAcao) r.nextAction = c.proximaAcao;
+  if(c.estado){
+    if(c.estado !== p.operationalState || c.estadoDesde){
+      r.waitingSince = c.estadoDesde || hoje;
+      r.waitingDays = Math.round((Date.parse(hoje) - Date.parse(r.waitingSince)) / 86400000);
+    }
+    r.operationalState = c.estado;
+  }
+  if(c.fase && c.fase !== p.phase){
+    r.phase = c.fase; r.phaseLabel = null; r.phaseStep = null;
+    d = {fase:c.fase, desde:c.inicio || hoje};
+  }
+  if(c.inicio){ d.desde = c.inicio; d.fase = r.phase; }
+  if(c.semanas !== undefined) d.semanasEscritas = c.semanas;
+  if(d.fase){
+    d.semanas = (typeof d.semanasEscritas === "number") ? d.semanasEscritas : (d.semanasProposta || null);
+    d.limite = NUC.limiteDaEntrega(d.desde, d.semanas);
+    d.fonte = d.limite ? "calculado: " + semanas(d.semanas) + ", desde " + d.desde : null;
+    r.delivery = d;
+  }
+  return r;
+};
+
+/* ---------- ligar ao ecrã ------------------------------------------------
+   «Outra data…» e «Outra coisa…» trocam a caixa por um campo no mesmo
+   sítio; Enter ou sair grava, Escape desiste. «aoEscolher(alvo, campo,
+   valor, elemento)» recebe a escolha. */
+NUC.ligarEditaveis = function(raiz, aoEscolher){
+  if(!raiz || typeof raiz.querySelectorAll !== "function") return;
+  [].forEach.call(raiz.querySelectorAll("select[data-ed]"), function(sel){
+    var antes = sel.value, alvo = sel.getAttribute("data-ed-alvo"), campo = sel.getAttribute("data-ed");
+    /* a linha à volta também se clica, e abria o projeto */
+    ["click", "keydown"].forEach(function(ev){ sel.addEventListener(ev, function(e){ e.stopPropagation(); }); });
+    sel.addEventListener("change", function(){
+      if(sel.value !== OUTRA){ aoEscolher(alvo, campo, sel.value, sel); return; }
+      var tipo = sel.getAttribute("data-ed-livre"), inicial = sel.getAttribute("data-ed-valor") || "";
+      var campoLivre = sel.ownerDocument.createElement("input"), acabou = false;
+      campoLivre.type = tipo; campoLivre.value = inicial; campoLivre.className = "ed ed-livre";
+      campoLivre.setAttribute("aria-label", sel.getAttribute("aria-label"));
+      function fechar(gravar){
+        if(acabou) return;
+        acabou = true;
+        var v = campoLivre.value.trim();
+        sel.value = antes; sel.hidden = false; campoLivre.remove();
+        if(gravar && v && v !== inicial) aoEscolher(alvo, campo, v, sel);
+      }
+      campoLivre.addEventListener("click", function(e){ e.stopPropagation(); });
+      campoLivre.addEventListener("keydown", function(e){
+        e.stopPropagation();
+        if(e.key === "Enter"){ e.preventDefault(); fechar(true); }
+        if(e.key === "Escape") fechar(false);
+      });
+      campoLivre.addEventListener("blur", function(){ fechar(true); });
+      sel.hidden = true;
+      sel.parentNode.insertBefore(campoLivre, sel.nextSibling);
+      campoLivre.focus();
+      if(tipo === "text") campoLivre.select();
+      else if(typeof campoLivre.showPicker === "function"){ try{ campoLivre.showPicker(); }catch(e){} }
+    });
+  });
+};
+/* Verbo novo sem «o quê»: as opções ao lado passam a ser as desse verbo. */
+NUC.trocarOpcoesDoQue = function(sel, p, verbo){
+  var irmao = sel.parentNode && sel.parentNode.querySelector('select[data-ed="oque"]');
+  if(!irmao) return;
+  irmao.innerHTML = opcoesDoQue(p, verbo, "");
+  irmao.focus();
+};
+NUC.verboAoLado = function(sel){
+  var irmao = sel.parentNode && sel.parentNode.querySelector('select[data-ed="verbo"]');
+  return irmao ? irmao.value : "";
+};
 })();
 
 

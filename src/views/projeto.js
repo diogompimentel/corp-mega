@@ -105,24 +105,29 @@ export function render(modelo){
        : ("há " + p.waitingDays + " dia" + (p.waitingDays === 1 ? "" : "s")))
     : null;
 
+  /* Os valores que se podem mudar são eles próprios caixas de opções
+     (Diogo, 2026-12-23): sem folha de editar, sem botão. Sem o Core, leem-se. */
+  const c2 = modelo.controlos || null;
+  const onde = [p.location, p.code].filter(Boolean).map(esc).join(" · ");
+
   return '<h1>' + esc(p.name || p.folderRef || "projeto") + '</h1>'
-    + '<p class="sub">' + esc(fase(p.phase, p.phaseLabel, p.phaseStep) || "fase por saber")
-    + (p.operationalState && p.operationalState !== p.phaseLabel
-        ? " · " + esc(p.operationalState) + (espera ? " " + esc(espera) : "") : "")
-    + (p.location ? " · " + esc(p.location) : "")
-    + (p.code ? " · " + esc(p.code) : "") + '</p>'
+    + (c2 ? (onde ? '<p class="sub">' + onde + '</p>' : '')
+          : '<p class="sub">' + esc(fase(p.phase, p.phaseLabel, p.phaseStep) || "fase por saber")
+            + (p.operationalState && p.operationalState !== p.phaseLabel
+                ? " · " + esc(p.operationalState) + (espera ? " " + esc(espera) : "") : "")
+            + (onde ? " · " + onde : "") + '</p>')
     + barraDoPasso(p.phaseStep)
+    + (c2 ? '<dl class="ficha">'
+        + '<div><dt>Próxima ação</dt><dd>' + c2.verbo + c2.oque + '</dd></div>'
+        + (c2.prazo ? '<div><dt>Prazo</dt><dd>' + c2.prazo + '</dd></div>' : '')
+        + '<div><dt>Fase</dt><dd>' + c2.fase + (c2.inicio ? '<span class="desde">desde ' + c2.inicio + '</span>' : '') + '</dd></div>'
+        + '<div><dt>Estado</dt><dd>' + c2.estado + (c2.desde ? '<span class="desde">desde ' + c2.desde + '</span>' : '') + '</dd></div>'
+        + '</dl>' : '')
 
     /* A próxima ação é a pergunta do dia — «o que é que isto está à espera
-       que aconteça». Escrevia-se só a partir do Hoje, e só quando o projeto
-       já lá estava por não a ter. Aqui está sempre à mão. */
-    + '<div class="cartao"><b>Próxima ação</b>'
-    + (p.nextAction ? '<p>' + esc(p.nextAction) + '</p>'
-                    : '<p class="porsaber">por definir</p>')
-    + '<div class="acoes"><button type="button" class="acao'
-    + (p.nextAction ? '' : ' acao-forte') + '" data-acao="definir-proxima-acao"'
-    + ' data-projeto="' + esc(p.id) + '">'
-    + (p.nextAction ? 'Alterar' : 'Definir') + '</button></div></div>'
+       que aconteça» —, e está sempre à mão, na ficha acima. */
+    + (c2 ? '' : '<div class="cartao"><b>Próxima ação</b>'
+        + (p.nextAction ? '<p>' + esc(p.nextAction) + '</p>' : '<p class="porsaber">por definir</p>') + '</div>')
     + (conflito && !modelo.semFinanceiro
         ? '<div class="erro" role="alert">Honorários a rever: já foi faturado mais do que os '
           + 'honorários conhecidos.</div>'
@@ -214,18 +219,14 @@ export function render(modelo){
     + ' data-projeto="' + esc(p.id) + '">Nova tarefa</button>'
     + '<button type="button" class="acao" data-acao="nova-nota"'
     + ' data-projeto="' + esc(p.id) + '">Nota/decisão</button>'
-    + '<button type="button" class="acao" data-acao="mudar-estado"'
-    + ' data-projeto="' + esc(p.id) + '">Estado</button>'
-    + '<button type="button" class="acao" data-acao="mudar-fase"'
-    + ' data-projeto="' + esc(p.id) + '">Fase</button>'
     + '</div>'
 
     + (modelo.tarefas && modelo.tarefas.length
         ? '<h2>Tarefas</h2><p class="sub">Toque numa para a concluir.</p><ul class="lista">' + modelo.tarefas.map(t =>
-            '<li><button type="button" class="linha" data-acao="concluir-tarefa"'
+            '<li class="com-ed"><button type="button" class="linha" data-acao="concluir-tarefa"'
             + ' data-item="' + esc(t.id) + '">'
             + '<span class="titulo">' + esc(t.title || t.titulo) + '</span>'
-            + '</button></li>').join("")
+            + '</button>' + (modelo.prazoDaTarefa ? modelo.prazoDaTarefa(t) : '') + '</li>').join("")
           + '</ul>'
         : '')
 

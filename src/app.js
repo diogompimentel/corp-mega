@@ -133,7 +133,27 @@ function itensDeHoje(){
                 dueAt:t.dueAt, action:"abrir-tarefa"}));
 }
 
+/* Só uma tarefa de um projeto com pasta tem para onde mandar o prazo. */
+function prazoDaTarefa(t){
+  const p = t && projetoPorId(t.projectId);
+  return p && p.folderRef && window.NUC && window.NUC.controloDaTarefa ? window.NUC.controloDaTarefa(t) : "";
+}
+/* Uma leitura que acaba enquanto alguém escolhe não lhe fecha a caixa: o
+   ecrã espera que saia dela. Mudar de ecrã pinta sempre. */
+let ondePintei = null, pinturaAdiada = false;
 function pintar(){
+  const aEditar = document.activeElement && document.activeElement.classList
+    && document.activeElement.classList.contains("ed");
+  if(aEditar && ondePintei === location.hash){
+    if(!pinturaAdiada){
+      pinturaAdiada = true;
+      document.activeElement.addEventListener("blur", () => {
+        pinturaAdiada = false; setTimeout(pintar, 0);
+      }, {once:true});
+    }
+    return;
+  }
+  ondePintei = location.hash;
   const r = router.actual();
   /* Os valores são retirados do modelo antes de chegarem às vistas: esconder
      o separador e deixar os números na ficha não esconde nada. */
@@ -144,7 +164,9 @@ function pintar(){
   const projetos = ordenarCarteira(filtrar(estado.projetos, estado.financeiro));
   const comum = {stale:estado.stale && !estado.aLer && !estado.aLigar, razaoVelho:navigator.onLine ? "Não atualizou" : "Sem rede", lastSync:estado.lastSync, now:new Date().toISOString(),
                  projetos, semFinanceiro:!estado.financeiro,
-                 frescura:estado.frescura || {}};
+                 frescura:estado.frescura || {}, tarefas:estado.tarefas,
+                 controlos:p => window.NUC && window.NUC.controlosDoProjeto ? window.NUC.controlosDoProjeto(p) : null,
+                 prazoDaTarefa};
   let html = "";
 
   if(estado.erro) html += '<div class="erro" role="alert">' + estado.erro + '</div>';
@@ -155,7 +177,7 @@ function pintar(){
   else if(r.nome === "projeto"){
     const p = projetos.filter(x => x.id === r.parametro)[0] || null;
     html += verProjeto({
-      projeto:p, semFinanceiro:!estado.financeiro,
+      projeto:p, controlos:p ? comum.controlos(p) : null, prazoDaTarefa, semFinanceiro:!estado.financeiro,
       cliente:p ? estado.clientes.filter(c => c.id === p.clientId)[0] : null,
       tarefas:estado.tarefas.filter(t => t.projectId === (p && p.id)
         && t.status !== "concluida" && !t.completedAt),
@@ -253,6 +275,7 @@ function marcarNavegacao(rota){
 
 /* ---------- o dedo ------------------------------------------------------ */
 function ligarGestos(){
+  if(window.NUC && window.NUC.ligarEditaveis) window.NUC.ligarEditaveis(palco(), escolher);
   palco().querySelectorAll("[data-acao]").forEach(el => {
     el.addEventListener("click", ev => {
       const acao = el.getAttribute("data-acao");
@@ -317,7 +340,8 @@ async function executar(acao, dados){
        a lista. */
     if(acao === "resolver-qualidade")
       return dados.projeto ? router.ir("projeto", dados.projeto) : router.ir("projetos");
-    if(acao === "definir-proxima-acao") return definirProximaAcao(dados.projeto);
+    /* a próxima ação escolhe-se na ficha do projeto, no próprio valor */
+    if(acao === "definir-proxima-acao") return router.ir("projeto", dados.projeto);
     /* As reuniões vêm do calendário, que o telemóvel ainda não lê — mas a
        ação existe no Core e um dia chega cá. Sem tratamento, o botão não
        fazia nada e não havia como saber porquê. */
@@ -327,8 +351,6 @@ async function executar(acao, dados){
       return router.ir("financeiro");
     if(acao === "nova-tarefa") return novaTarefa(dados.projeto);
     if(acao === "nova-nota") return novaNota(dados.projeto);
-    if(acao === "mudar-estado") return mudarEstado(dados.projeto);
-    if(acao === "mudar-fase") return mudarFase(dados.projeto);
     if(acao === "login") return auth.login();
     if(acao === "logout") return auth.logout();
     if(acao === "sincronizar") return sincronizar();
@@ -501,103 +523,39 @@ async function novaNota(projectId){
     });
 }
 
-/* O vocabulário do estado é fechado — e por marca. Escrever à mão daria
-   tantos estados quantos os dias. */
-const ESTADOS = ["A aguardar cliente", "A aguardar Câmara", "A aguardar terceiros",
-                 "Ação CO.RP", "Ação OPERE", "Suspenso", "Concluído"];
-
-async function mudarEstado(projectId){
-  const p = projetoPorId(projectId);
-  if(!p) return;
-  const permitidos = ESTADOS.filter(e =>
-    p.brand === "opere" ? e !== "Ação CO.RP" : e !== "Ação OPERE");
-  folha("Estado operacional",
-    '<label for="e">Quem tem a bola</label><select id="e" data-valor>'
-    + permitidos.map(e => '<option' + (e === p.operationalState ? " selected" : "")
-        + '>' + e + '</option>').join("") + '</select>',
-    async novo => {
-      if(!novo || novo === p.operationalState) return;
-      p.operationalState = novo;
-      p.pendente = true;
-      await store.put("projects", p);
-      /* Escrevia-se só a coluna do Data Hub, e a publicação seguinte
-         reescrevia-a a partir do disco: o estado mudado no telemóvel durava
-         quinze minutos e ninguém dava por isso. Agora vai por comando, e o
-         agente escreve-o no ficheiro do projeto. */
-      await mandarAoProjeto("project.state", p, novo);
-      pintar();
-    });
+/* Uma escolha feita no próprio valor — data, semanas, fase, estado, ação.
+   As opções e o que elas mudam são do núcleo (nucleo/editaveis.js), os
+   mesmos do Atelier. Mostra-se já, e vai por comando ao processo: escrita
+   só na coluna do Data Hub, a publicação seguinte apagava-a. */
+async function escolher(alvo, campo, valor, sel){
+  sel.blur();
+  try{
+    if(campo === "tarefa") return await mudarPrazoDaTarefa(alvo, valor);
+    const i = estado.projetos.findIndex(x => x.id === alvo);
+    if(i < 0) return;
+    const p = estado.projetos[i], agora = new Date().toISOString();
+    const m = window.NUC.mudancaEditavel(p, campo, valor, agora, window.NUC.verboAoLado(sel));
+    if(m.espera){ if(campo === "verbo") window.NUC.trocarOpcoesDoQue(sel, p, valor); return; }
+    if(m.erro){ alert(m.erro); return pintar(); }
+    if(!Object.keys(m.campos).length) return;
+    const novo = Object.assign(window.NUC.editarCanonico(p, m.campos, agora), {pendente:true});
+    estado.projetos = estado.projetos.map(x => x.id === alvo ? novo : x);
+    pintar();
+    await store.put("projects", novo);
+    await mandarAoProjeto("project.edit", p, null, {campos:m.campos});
+    pintar();
+  }catch(e){ estado.erro = e.message || String(e); pintar(); }
 }
-
-/* A fase escolhida à mão (Diogo, 2026-12-22). A das pastas atrasa-se: o
-   Beato aparecia em execução já pronto para obra. A escada é a do núcleo
-   (nucleo/fases.js); o Mac escreve-a no processo com «NUC.definirFase», e a
-   fase escrita passa à frente da que as pastas dizem. */
-const FASES_DA_MARCA = {
-  corp:[["estudo-previo", "Estudo prévio"], ["pip", "PIP"], ["licenciamento", "Licenciamento"],
-        ["execucao", "Projeto de execução"], ["assistencia-tecnica", "Assistência técnica"]],
-  opere:[["consulta", "Consulta"], ["adjudicado", "Adjudicado"], ["producao", "Produção"],
-         ["entregue-concluido", "Entregue / Concluído"]]
-};
-async function mudarFase(projectId){
-  const p = projetoPorId(projectId);
+async function mudarPrazoDaTarefa(id, valor){
+  const t = estado.tarefas.filter(x => x.id === id)[0], p = t && projetoPorId(t.projectId);
   if(!p) return;
-  const fases = FASES_DA_MARCA[p.brand === "opere" ? "opere" : "corp"];
-  folha("Fase",
-    '<label for="f">Em que fase está</label><select id="f" data-valor>'
-    + (fases.some(f => f[0] === p.phase) ? '' : '<option value="" selected>por saber</option>')
-    + fases.map(f => '<option value="' + f[0] + '"' + (f[0] === p.phase ? " selected" : "")
-        + '>' + f[1] + '</option>').join("") + '</select>'
-    + '<p class="sub">Fica escrita no processo do projeto e passa à frente da que as pastas dizem.</p>',
-    async nova => {
-      if(!nova || nova === p.phase) return;
-      p.phase = nova; p.phaseLabel = null;
-      p.pendente = true;
-      await store.put("projects", p);
-      await mandarAoProjeto("project.phase", p, nova);
-      pintar();
-    });
-}
-
-/* A próxima ação é a pergunta do «Hoje»: «o que é que isto está à espera
-   que aconteça». Escrevê-la só na coluna do Data Hub era escrevê-la na
-   areia — a publicação seguinte reescreve a coluna a partir do disco. Vai
-   por comando, com a pasta, e o agente aplica-a no ficheiro do projeto. */
-async function definirProximaAcao(projectId){
-  const p = projetoPorId(projectId);
-  if(!p) return;
-  const N = window.NUC;
-  const antes = N.separarProximaAcao(p.nextAction || "");
-  const aspas = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  /* Um verbo da lista e o quê: «Aguardar — parecer da RAN». Escrita à mão
-     repetia o estado e não dizia de que lado estava a bola (Diogo, 2026-12-23). */
-  folha("Próxima ação",
-    '<label for="av">O que é preciso fazer</label>'
-    + '<select id="av" data-verbo><option value="">— escolher —</option>'
-    + N.VERBOS_DA_ACAO.map(v => '<option' + (v === antes.verbo ? ' selected' : '') + '>' + v + '</option>').join("")
-    + '</select>'
-    + '<label for="a">O quê</label>'
-    + '<input type="text" id="a" data-valor value="' + aspas(antes.oque)
-    + '" placeholder="estudo prévio à Câmara">',
-    async par => {
-      const texto = N.juntarProximaAcao(par.verbo, par.oque, p.nextAction || "");
-      if(!texto || texto === p.nextAction) return;
-      p.nextAction = texto;
-      p.pendente = true;
-      await store.put("projects", p);
-      await mandarAoProjeto("project.nextAction", p, texto);
-      pintar();
-    }, par => N.faltaNaProximaAcao(par.verbo, par.oque)
-              || criticaDaProximaAcao(N.juntarProximaAcao(par.verbo, par.oque)),
-    d => ({verbo:d.querySelector("[data-verbo]").value, oque:d.querySelector("[data-valor]").value}));
-}
-/* A 22-12-2026 três próximas ações eram estados — «Em obra», «Concluído»,
-   «A aguardar Câmara» — e o Mac recusou-as horas depois, sem ninguém ver.
-   A regra é a do núcleo; aqui só se acrescenta para onde ir. */
-function criticaDaProximaAcao(texto){
-  const N = typeof window !== "undefined" ? window.NUC : null;
-  const frase = N && typeof N.criticaDaProximaAcao === "function" ? N.criticaDaProximaAcao(texto) : null;
-  return frase ? frase + " Para dizer onde o projeto está, use «Estado» ou «Fase»." : null;
+  const prazo = valor === "sem" ? null : String(valor).replace(/^d:/, "");
+  const nova = Object.assign({}, t, {dueAt:prazo, pendente:true});
+  estado.tarefas = estado.tarefas.map(x => x.id === id ? nova : x);
+  pintar();
+  await store.put("tasks", nova);
+  await mandarAoProjeto("task.due", p, null, {id, prazo});
+  pintar();
 }
 /* Um comando é a única escrita que chega ao ficheiro do projeto. Leva a
    pasta porque é por ela que o Mac o encontra — procurar por semelhança de

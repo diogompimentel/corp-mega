@@ -170,7 +170,22 @@ function linha(i, g, modelo, comMarca){
   const ha = (typeof i.waitingDays === "number")
     ? (i.waitingDays === 0 ? "desde hoje" : ("há " + i.waitingDays + " d")) : "";
   const marca = comMarca && i.brand ? (i.brand === "opere" ? "OPERE" : "CO.RP") : "";
-  return '<li><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
+  /* Verbo, o quê e prazo mudam-se na própria linha (Diogo, 2026-12-23). O
+     nome continua a abrir o projeto; caixas dentro de um botão não abrem,
+     por isso ficam ao lado dele. */
+  const ed = (!muitos && proj && i.type === "next-action" && !acao && separar(i.title).verbo && modelo.controlos)
+    ? modelo.controlos(proj) : null;
+  if(ed)
+    return '<li><div class="linha linha-ed"><button type="button" class="titulo" data-acao="abrir-projeto"'
+      + ' data-item="' + esc(i.id) + '" data-projeto="' + esc(i.projectId) + '">' + esc(projeto) + '</button>'
+      + '<span class="ed-acao">' + ed.verbo + ed.oque + '</span>'
+      + '<span class="ed-prazo">' + ed.prazo
+      + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>' : '') + '</span>'
+      + '<span class="meta">' + [/^Ação (CO\.RP|OPERE)$/.test(meta) ? "" : esc(meta), ha ? esc(ha).replace(/ /g, "&nbsp;") : "", marca ? '<b>' + esc(marca) + '</b>' : ""].filter(Boolean).join(" · ")
+      + '</span></div></li>';
+  const tf = (i.type === "task" && modelo.prazoDaTarefa) ? modelo.prazoDaTarefa(
+    (modelo.tarefas || []).filter(t => "tarefa:" + t.id === i.id || t.id === i.id)[0]) : "";
+  return '<li' + (tf ? ' class="com-ed"' : '') + '><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
     + ' data-item="' + esc(i.id) + '"'
     + (i.projectId ? ' data-projeto="' + esc(i.projectId) + '"' : '') + '>'
     + '<span class="titulo">' + (muitos ? esc(projeto || dito.titulo)
@@ -180,5 +195,5 @@ function linha(i, g, modelo, comMarca){
          : (i.type === "quality"
             ? '<span class="etiq etiq-bloqueio">bloqueia</span>'
             : (ha ? '<span class="etiq">' + esc(ha) + '</span>' : '')))
-    + '</button></li>';
+    + '</button>' + tf + '</li>';
 }

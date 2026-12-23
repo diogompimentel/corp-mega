@@ -590,3 +590,35 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .visor .sub{color:#ddd;}
 .visor-barra{display:flex; gap:8px; align-items:center; color:#fff;}
 .visor-barra .acao{min-width:48px;}
+
+/* o valor é a caixa de opções: lê-se como texto, e o contorno só aparece ao
+   passar por cima ou com o foco (Diogo, 2026-12-23) */
+select.ed,input.ed{-webkit-appearance:none; appearance:none; width:auto; max-width:100%; min-width:0; min-height:0; height:auto;
+  margin:0 0 0 -7px; padding:4px 20px 4px 6px; border:1px solid transparent; border-radius:var(--raio-p,3px); color:inherit; font:inherit; line-height:1.35;
+  text-overflow:ellipsis; cursor:pointer; field-sizing:content;
+  background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 7px center/8px;}
+input.ed{background-image:none; padding-right:6px; border-color:var(--tinta); cursor:text; background-color:var(--papel);}
+select.ed:hover,select.ed:focus{border-color:var(--linha); background-color:var(--papel);}
+select.ed:focus-visible{border-color:var(--tinta); outline:none;}
+select.ed[hidden]{display:none;}
+select.ed-verbo{font-size:.76em; font-weight:700; letter-spacing:.08em; text-transform:uppercase;}
+select.ed-leve{color:var(--muted); font-weight:600;}
+.ficha{margin:0 0 18px; border-top:1px solid var(--linha);}
+.ficha>div{display:flex; align-items:baseline; gap:12px; padding:7px 0; border-bottom:1px solid var(--linha);}
+.ficha dt{flex:0 0 6.4em; color:var(--muted); font-size:.86rem;}
+.ficha dd{flex:1; margin:0; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px;}
+.ficha .desde{display:inline-flex; align-items:baseline; gap:12px; color:var(--muted); font-size:.86rem; white-space:nowrap;}
+.ficha .desde select.ed{color:var(--tinta); font-size:.98rem;}
+.linha-ed button.titulo{background:none; border:0; padding:0; margin:0; font:inherit; font-weight:700; font-size:.98rem; color:inherit; text-align:left; cursor:pointer;}
+.linha-ed .ed-acao{display:flex; align-items:baseline; gap:4px; min-width:0;}
+.linha-ed .ed-verbo{flex:0 0 10.5em;}
+.linha-ed .ed-prazo{display:flex; align-items:center; flex-wrap:wrap; gap:2px 10px; font-size:.86rem;}
+.com-ed{display:flex; align-items:center; gap:10px;}
+.com-ed .linha{flex:1; min-width:0;}
+.com-ed>select.ed{flex:0 0 auto; margin-right:8px; font-size:.86rem;}
+@media (pointer:coarse){ select.ed,input.ed,.ficha .desde select.ed{padding-top:9px; padding-bottom:9px; font-size:16px;} select.ed-verbo{font-size:13px;} }
+@media (min-width:900px){
+  .linha.linha-ed{display:grid; grid-template-columns:minmax(0,26fr) minmax(0,40fr) minmax(0,24fr) minmax(0,16fr); align-items:baseline; gap:14px;}
+  .linha-ed button.titulo{font-weight:600; font-size:.96rem;}
+  .linha-ed .ed-prazo .etiq{align-self:baseline;}
+}
