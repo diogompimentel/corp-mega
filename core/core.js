@@ -1752,17 +1752,28 @@ NUC.faseDaLinha = function(linha, id){
     return Object.assign({}, FASES_LEGADO_CORP[id]);
   return null;
 };
-/* Em que passo dos quatro está o projeto (Diogo, 2026-12-23): estudo
-   prévio 1/4, licenciamento 2/4 — o PIP conta como licenciamento —,
-   execução 3/4, assistência técnica 4/4. A OPERE tem quatro fases, pela
-   ordem. Sem fase conhecida não há passo: não se inventa. */
+/* Em que passo está o projeto (Diogo, 2026-12-23). CORP em cinco: estudo
+   prévio 1/5, licenciamento 2/5 — o PIP conta como licenciamento —,
+   execução 3/5, assistência técnica 4/5, e o trabalho concluído 5/5 (esse
+   não é uma fase: vem do estado, em «passoDoProjeto»). A OPERE tem quatro
+   fases, pela ordem. Sem fase conhecida não há passo: não se inventa. */
 var PASSOS_CORP = {"estudo-previo":1, "pip":2, "licenciamento":2, "execucao":3, "assistencia-tecnica":4};
 NUC.passoDaFase = function(linha, id){
   var f = NUC.faseDaLinha(linha, id);
   if(!f) return null;
   var n = flat(linha) === "corp" ? PASSOS_CORP[f.id]
     : (NUC.fasesDaLinha(linha).map(function(x){ return x.id; }).indexOf(f.id) + 1);
-  return n ? (n + "/4") : null;
+  return n ? (n + (flat(linha) === "corp" ? "/5" : "/4")) : null;
+};
+/* O que se mostra no lugar da fase: «Concluído 5/5» quando o trabalho da
+   CORP acabou, qualquer que tenha sido a última fase escrita; senão a fase
+   e o seu passo. Um suspenso não tem passo. */
+NUC.passoDoProjeto = function(linha, idFase, estado){
+  if(flat(linha) === "corp" && /^conclu[ií]do$/i.test(String(estado || "")))
+    return {rotulo:"Concluído", passo:"5/5"};
+  if(!idFase) return null;
+  var p = NUC.passoDaFase(linha, idFase);
+  return {rotulo:NUC.rotuloDaFase(linha, idFase), passo:p};
 };
 NUC.rotuloDaFase = function(linha, id){
   var f = NUC.faseDaLinha(linha, id);

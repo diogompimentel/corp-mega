@@ -91,7 +91,7 @@ export function render(modelo){
 
   return '<h1>' + esc(p.name || p.folderRef || "projeto") + '</h1>'
     + '<p class="sub">' + esc(fase(p.phase, p.phaseLabel, p.phaseStep) || "fase por saber")
-    + (p.operationalState
+    + (p.operationalState && p.operationalState !== p.phaseLabel
         ? " · " + esc(p.operationalState) + (espera ? " " + esc(espera) : "") : "")
     + (p.location ? " · " + esc(p.location) : "")
     + (p.code ? " · " + esc(p.code) : "") + '</p>'

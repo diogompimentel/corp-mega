@@ -64,11 +64,15 @@ function comRotulos(projetos){
   const N = window.NUC;
   if(!N || typeof N.rotuloDaFase !== "function") return projetos;
   return projetos.map(p => {
-    if(!p.phase) return p;
     const linha = p.brand === "opere" ? "opere" : "corp";
     let rotulo = null, passo = null;
-    try{ rotulo = N.rotuloDaFase(linha, p.phase); }catch(e){ rotulo = null; }
-    try{ passo = typeof N.passoDaFase === "function" ? N.passoDaFase(linha, p.phase) : null; }catch(e){ passo = null; }
+    /* «Concluído 5/5» vem do estado, mesmo sem fase escrita (2026-12-23) */
+    let dito = null;
+    try{ dito = typeof N.passoDoProjeto === "function" ? N.passoDoProjeto(linha, p.phase, p.operationalState) : null; }catch(e){ dito = null; }
+    if(!p.phase && !dito) return p;
+    if(dito && dito.rotulo === "Concluído") rotulo = "Concluído";
+    else try{ rotulo = N.rotuloDaFase(linha, p.phase); }catch(e){ rotulo = null; }
+    passo = dito ? dito.passo : null;
     const mais = {};
     if(rotulo && rotulo !== p.phase) mais.phaseLabel = rotulo;
     if(passo) mais.phaseStep = passo;
