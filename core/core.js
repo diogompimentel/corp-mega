@@ -452,6 +452,12 @@ function municipal(m){
           expirado:m.expirado === true, artigo:texto(m.artigo), numero:texto(m.numero)};
 }
 
+function entrega(d){
+  if(!d || typeof d !== "object" || !texto(d.limite)) return null;
+  return {fase:texto(d.fase), semanas:num(d.semanas), desde:texto(d.desde),
+          limite:texto(d.limite), fonte:texto(d.fonte)};
+}
+
 NUC.projetoCanonico = function(input){
   input = input || {};
   var saude = lista(input.health).slice();
@@ -483,6 +489,10 @@ NUC.projetoCanonico = function(input){
        e a lista do telemóvel já o liam — mas este contrato deitava-o fora,
        e nenhum dos três chegou alguma vez a ver um prazo verdadeiro. */
     municipal: municipal(input.municipal),
+    /* O prazo da entrega da fase em curso: as semanas da proposta contadas
+       desde o início da fase escrito no processo. Calculado, e diz de onde
+       (2026-12-23, aditivo — quem não o conhece não o lê). */
+    delivery: entrega(input.delivery),
     progress: num(input.progress),
     finance: financeiro(input.finance, saude),
     health: saude,
@@ -1270,8 +1280,30 @@ function item(dados){
     waitingDays: (typeof dados.waitingDays === "number") ? dados.waitingDays : null,
     /* A marca do trabalho, para o Hoje das duas marcas as poder juntar sem
        voltar a procurar cada projeto. */
-    brand: dados.brand || null
+    brand: dados.brand || null,
+    /* De onde vem o prazo, quando é calculado — o prazo de uma entrega sai
+       das semanas da proposta, e quem o lê tem de poder saber isso. */
+    dueSource: dados.dueSource || null
   };
+}
+/* «Visitar — Obra concluída, a 30-12»: a data escrita no fim da ação vai
+   para a coluna do prazo, e a frase fica como as outras (Diogo, 2026-12-23).
+   Sem ano, é o que deixa a data mais perto de hoje. Uma data impossível, ou
+   um «hoje» que não se sabe, e a frase fica como está escrita. */
+function dataNaAcao(titulo, agora){
+  var m = String(titulo || "").match(/^(.*\S?),\s+a\s+(\d{1,2})[-\/](\d{1,2})(?:[-\/](\d{4}))?\s*$/);
+  if(!m) return null;
+  var hoje = agora ? new Date(agora).getTime() : NaN;
+  if(!m[4] && isNaN(hoje)) return null;
+  var melhor = null, dist = Infinity;
+  var anos = m[4] ? [+m[4]] : [-1, 0, 1].map(function(d){ return new Date(hoje).getUTCFullYear() + d; });
+  anos.forEach(function(ano){
+    var t = Date.UTC(ano, +m[3] - 1, +m[2], 12), d = new Date(t);
+    if(d.getUTCMonth() !== +m[3] - 1 || d.getUTCDate() !== +m[2]) return;
+    var longe = m[4] ? 0 : Math.abs(t - hoje);
+    if(longe < dist){ dist = longe; melhor = d.toISOString().slice(0, 10); }
+  });
+  return melhor ? {titulo:m[1].trim(), data:melhor} : null;
 }
 function projetoDe(projetos, id){
   var achado = null;
@@ -1457,10 +1489,19 @@ NUC.itensDeHoje = function(dados){
       && typeof NUC.criticaDaProximaAcao === "function"
       && NUC.criticaDaProximaAcao(p.nextAction, null));
     if(p.nextAction && !eEstado){
+      /* Uma entrega tem o prazo que a proposta lhe deu, contado desde o
+         início da fase. Só «Entregar»: o prazo é da fase, e «Pedir
+         orçamentos» não é a entrega dela. */
+      var escrita = dataNaAcao(p.nextAction, agora);
+      /* a data escrita por alguém vale mais do que a conta */
+      var prazo = escrita ? escrita.data
+        : (/^\s*entregar\b/i.test(p.nextAction) && p.delivery && p.delivery.limite)
+          ? p.delivery.limite : null;
       fila.push(item({id:"acao:" + p.id, type:"next-action", projectId:p.id,
         projectRef:p.folderRef || null, brand:p.brand || null, waitingDays:espera,
-        clientId:p.clientId || null, title:p.nextAction, reason:p.operationalState,
-        dueAt:null, action:"abrir-projeto"}));
+        clientId:p.clientId || null, title:escrita ? escrita.titulo : p.nextAction, reason:p.operationalState,
+        dueAt:prazo, dueSource:escrita ? "escrito na próxima ação" : (prazo ? (p.delivery.fonte || null) : null),
+        action:"abrir-projeto"}));
       return;
     }
     if(!ACAO_DA_CASA[p.operationalState]) return;
