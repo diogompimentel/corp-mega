@@ -1312,6 +1312,18 @@ function projetoDe(projetos, id){
   return achado;
 }
 
+/* «A aguardar Câmara» por baixo de «Aguardar — parecer da RAN», no grupo «À
+   espera de outros», dizia a mesma espera três vezes (Diogo, 2026-12-23).
+   Quando o verbo já é aguardar, a razão cala-se; com outro verbo — «Cobrar
+   resposta» — fica só de quem se espera, se o título não o disser. */
+NUC.esperaSemRepetir = function(razao, titulo){
+  var m = String(razao || "").match(/^A aguardar (.+)$/);
+  if(!m) return String(razao || "");
+  if(/^\s*aguardar\b/i.test(String(titulo || ""))) return "";
+  if(String(titulo || "").toLowerCase().indexOf(m[1].toLowerCase()) >= 0) return "";
+  return m[1].charAt(0).toUpperCase() + m[1].slice(1);
+};
+
 /* Um estado operacional só entra quando há alguma coisa por fazer com ele.
    «Suspenso» é uma decisão já tomada; «A aguardar cliente» com uma próxima
    ação escrita é trabalho por dar. */

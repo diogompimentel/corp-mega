@@ -8,7 +8,7 @@
    Só entra o que exige uma decisão ou um gesto. Um projeto suspenso é um
    facto; não é uma ação, e não vem para aqui ocupar o polegar. */
 import {esc, prazo, vazio, avisoVelho, euros} from "../formato.js";
-import {comVerbo, separar} from "../verbos.js";
+import {comVerbo, separar, esperaSemRepetir} from "../verbos.js";
 
 const RAZAO = {
   task:"tarefa", meeting:"reunião", quality:"dados por resolver",
@@ -155,7 +155,7 @@ function linha(i, g, modelo, comMarca){
   const dito = acao ? {titulo:acao, ressalva:""} : partes(i.title);
   const porque = [dito.ressalva,
     /* no grupo, a explicação já está no título dele */
-    String(acao ? (muitos ? "" : i.title) : (i.reason && !mesmaCoisa(i.reason, i.title)) ? i.reason
+    String(acao ? (muitos ? "" : i.title) : (i.reason && !mesmaCoisa(i.reason, i.title)) ? (i.type === "next-action" ? esperaSemRepetir(i.reason, i.title) : i.reason)
             : (i.type === "task" ? "" : (RAZAO[i.type] || "")))
       .replace(/\b1 dia\(s\)/g, "1 dia").replace(/dia\(s\)/g, "dias")]
     .filter(Boolean).join(" · ");
@@ -190,7 +190,7 @@ function linha(i, g, modelo, comMarca){
     + (i.projectId ? ' data-projeto="' + esc(i.projectId) + '"' : '') + '>'
     + '<span class="titulo">' + (muitos ? esc(projeto || dito.titulo)
         : (primeiroOProjeto ? esc(projeto) + ' <span class="o-que">' + oQue + '</span>' : oQue)) + '</span>'
-    + '<span class="meta">' + esc(meta) + (marca ? ' · <b>' + esc(marca) + '</b>' : '') + '</span>'
+    + '<span class="meta">' + [meta ? esc(meta) : "", marca ? '<b>' + esc(marca) + '</b>' : ""].filter(Boolean).join(" · ") + '</span>'
     + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>'
          : (i.type === "quality"
             ? '<span class="etiq etiq-bloqueio">bloqueia</span>'

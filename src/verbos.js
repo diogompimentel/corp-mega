@@ -19,6 +19,16 @@ export function separar(texto){
   return {verbo:"", oque:t};
 }
 
+/* A mesma regra do núcleo (NUC.esperaSemRepetir): «A aguardar Câmara» por
+   baixo de «Aguardar parecer da RAN» era a mesma espera dita duas vezes. */
+export function esperaSemRepetir(razao, titulo){
+  const m = String(razao || "").match(/^A aguardar (.+)$/);
+  if(!m) return String(razao || "");
+  if(/^\s*aguardar\b/i.test(String(titulo || ""))) return "";
+  if(String(titulo || "").toLowerCase().indexOf(m[1].toLowerCase()) >= 0) return "";
+  return m[1].charAt(0).toUpperCase() + m[1].slice(1);
+}
+
 /* No Hoje o verbo vem em destaque: é ele que diz o que fazer, e se a bola
    está do nosso lado (Diogo, 2026-12-23). O travessão que separa os dois
    na frase guardada não se mostra — o destaque já os separa. */
