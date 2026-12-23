@@ -1752,6 +1752,18 @@ NUC.faseDaLinha = function(linha, id){
     return Object.assign({}, FASES_LEGADO_CORP[id]);
   return null;
 };
+/* Em que passo dos quatro está o projeto (Diogo, 2026-12-23): estudo
+   prévio 1/4, licenciamento 2/4 — o PIP conta como licenciamento —,
+   execução 3/4, assistência técnica 4/4. A OPERE tem quatro fases, pela
+   ordem. Sem fase conhecida não há passo: não se inventa. */
+var PASSOS_CORP = {"estudo-previo":1, "pip":2, "licenciamento":2, "execucao":3, "assistencia-tecnica":4};
+NUC.passoDaFase = function(linha, id){
+  var f = NUC.faseDaLinha(linha, id);
+  if(!f) return null;
+  var n = flat(linha) === "corp" ? PASSOS_CORP[f.id]
+    : (NUC.fasesDaLinha(linha).map(function(x){ return x.id; }).indexOf(f.id) + 1);
+  return n ? (n + "/4") : null;
+};
 NUC.rotuloDaFase = function(linha, id){
   var f = NUC.faseDaLinha(linha, id);
   return f ? f.rotulo : (id === "desconhecida" ? "fase desconhecida" : String(id || ""));

@@ -61,7 +61,7 @@ export function render(modelo){
           + ' data-projeto="' + esc(p.id) + '">'
           + celulaDoNumero(numerar(p.folderRef).n)
           + '<span class="titulo">' + esc(numerar(p.name || p.folderRef).nome || "sem nome") + '</span>'
-          + '<span class="meta">' + [fase(p.phase, p.phaseLabel), p.operationalState].filter(Boolean).map(esc).join(" · ")
+          + '<span class="meta">' + [fase(p.phase, p.phaseLabel, p.phaseStep), p.operationalState].filter(Boolean).map(esc).join(" · ")
           + (mun && mun.limite && !passado
               ? " · câmara até " + esc(mun.limite) : "") + '</span>'
           + (passado ? '<span class="etiq etiq-vencido">prazo da câmara passado</span>' : '')

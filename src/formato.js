@@ -30,10 +30,10 @@ const FASES = {
   "consulta":"Consulta", "adjudicado":"Adjudicado", "producao":"Produção",
   "entregue-concluido":"Entregue / Concluído"
 };
-export function fase(id, rotulo){
-  if(rotulo) return rotulo;
-  if(!id) return "";
-  return FASES[id] || titulo(String(id).replace(/-/g, " "));
+/* O passo — «2/4» — vai a seguir ao nome da fase (Diogo, 2026-12-23). */
+export function fase(id, rotulo, passo){
+  const nome = rotulo || (id ? (FASES[id] || titulo(String(id).replace(/-/g, " "))) : "");
+  return nome && passo ? nome + " " + passo : nome;
 }
 
 export function titulo(s){

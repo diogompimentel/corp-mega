@@ -66,9 +66,13 @@ function comRotulos(projetos){
   return projetos.map(p => {
     if(!p.phase) return p;
     const linha = p.brand === "opere" ? "opere" : "corp";
-    let rotulo = null;
+    let rotulo = null, passo = null;
     try{ rotulo = N.rotuloDaFase(linha, p.phase); }catch(e){ rotulo = null; }
-    return (rotulo && rotulo !== p.phase) ? Object.assign({}, p, {phaseLabel:rotulo}) : p;
+    try{ passo = typeof N.passoDaFase === "function" ? N.passoDaFase(linha, p.phase) : null; }catch(e){ passo = null; }
+    const mais = {};
+    if(rotulo && rotulo !== p.phase) mais.phaseLabel = rotulo;
+    if(passo) mais.phaseStep = passo;
+    return Object.keys(mais).length ? Object.assign({}, p, mais) : p;
   });
 }
 
