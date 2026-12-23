@@ -66,6 +66,22 @@ function linhaDinheiro(rotulo, valor, semHonorarios){
     + '</td></tr>';
 }
 
+/* Ao entrar no projeto, uma barra diz em que ponto está (Diogo,
+   2026-12-23): um segmento por passo, cheios até ao atual, e a percentagem
+   ao lado. Sai do passo da fase — «2/5» é 40 % —, não de horas nem de
+   dinheiro. Sem passo conhecido não há barra: não se inventa. */
+export function barraDoPasso(passo){
+  const m = String(passo || "").match(/^(\d+)\/(\d+)$/);
+  if(!m) return "";
+  const n = +m[1], de = +m[2];
+  if(!(de > 0) || n < 0 || n > de) return "";
+  const pct = Math.round(n / de * 100);
+  let seg = "";
+  for(let k = 1; k <= de; k++) seg += '<span' + (k <= n ? ' class="cheio"' : '') + '></span>';
+  return '<div class="passo" role="img" aria-label="' + pct + ' % — passo ' + n + ' de ' + de + '">'
+    + '<div class="passo-barra">' + seg + '</div><b>' + pct + ' %</b></div>';
+}
+
 export function render(modelo){
   modelo = modelo || {};
   const p = modelo.projeto;
@@ -95,6 +111,7 @@ export function render(modelo){
         ? " · " + esc(p.operationalState) + (espera ? " " + esc(espera) : "") : "")
     + (p.location ? " · " + esc(p.location) : "")
     + (p.code ? " · " + esc(p.code) : "") + '</p>'
+    + barraDoPasso(p.phaseStep)
 
     /* A próxima ação é a pergunta do dia — «o que é que isto está à espera
        que aconteça». Escrevia-se só a partir do Hoje, e só quando o projeto
