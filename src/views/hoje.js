@@ -154,7 +154,12 @@ function linha(i, g, modelo, comMarca){
             : (i.type === "task" ? "" : (RAZAO[i.type] || "")))
       .replace(/\b1 dia\(s\)/g, "1 dia").replace(/dia\(s\)/g, "dias")]
     .filter(Boolean).join(" · ");
-  const meta = muitos
+  /* Primeiro o projeto, depois o que há a fazer (Diogo, 2026-12-23): lê-se
+     a lista pelos nomes, e o verbo vem logo a seguir, em destaque. Sem
+     projeto — uma fonte velha — fica como estava. */
+  const oQue = (i.type === "next-action" && !acao) ? comVerbo(dito.titulo) : esc(dito.titulo);
+  const primeiroOProjeto = !muitos && !!projeto;
+  const meta = (muitos || primeiroOProjeto)
     ? porque
     : [projeto, porque].filter(Boolean).join(" · ");
   const ha = (typeof i.waitingDays === "number")
@@ -163,7 +168,8 @@ function linha(i, g, modelo, comMarca){
   return '<li><button type="button" class="linha" data-acao="' + esc(i.action) + '"'
     + ' data-item="' + esc(i.id) + '"'
     + (i.projectId ? ' data-projeto="' + esc(i.projectId) + '"' : '') + '>'
-    + '<span class="titulo">' + (muitos ? esc(projeto || dito.titulo) : (i.type === "next-action" && !acao ? comVerbo(dito.titulo) : esc(dito.titulo))) + '</span>'
+    + '<span class="titulo">' + (muitos ? esc(projeto || dito.titulo)
+        : (primeiroOProjeto ? esc(projeto) + ' <span class="o-que">' + oQue + '</span>' : oQue)) + '</span>'
     + '<span class="meta">' + esc(meta) + (marca ? ' · <b>' + esc(marca) + '</b>' : '') + '</span>'
     + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>'
          : (i.type === "quality"

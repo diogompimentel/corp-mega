@@ -147,11 +147,11 @@ export function render(modelo){
   const porFaturar = somar(projetos, "toInvoice");
   const porReceber = somar(projetos, "toReceive");
 
+  /* Só o total. A conta dos projetos «por confirmar» e «sem honorários»
+     por baixo de cada número não ajudava a ler a carteira (Diogo,
+     2026-12-23): o que falta vê-se na ficha de cada projeto. */
   const linha = (rotulo, r) =>
-    '<tr><td>' + esc(rotulo) + '</td><td>' + dinheiro(r.total)
-    + (r.fora ? '<br><span class="meta">' + r.fora + ' por confirmar</span>' : '')
-    + (r.sem ? '<br><span class="meta">' + r.sem + ' sem honorários</span>' : '')
-    + '</td></tr>';
+    '<tr><td>' + esc(rotulo) + '</td><td>' + dinheiro(r.total) + '</td></tr>';
 
   const devedores = projetos
     .filter(p => typeof (p.finance || {}).toInvoice === "number" && p.finance.toInvoice > 0)
