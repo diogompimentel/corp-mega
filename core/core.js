@@ -1232,7 +1232,16 @@ var GRUPO = {task:"casa", meeting:"casa", quality:"casa",
              "source-stale":"casa"};
 function grupoDe(dados){
   if(dados.group) return dados.group;
-  if(dados.type === "next-action") return ACAO_DA_CASA[dados.reason] ? "casa" : "espera";
+  /* Com verbo, é ele que diz de que lado está a bola: «Pedir — orçamentos»
+     é trabalho da casa mesmo com o projeto «a aguardar terceiros», e
+     «Aguardar — parecer» é espera mesmo em «Ação CO.RP». Sem isto a Lagoa
+     de Albufeira dizia «Pedir» em «À espera de outros» (Diogo, 2026-12-23).
+     O estado continua a ver-se na linha, ao lado. */
+  if(dados.type === "next-action"){
+    var s = (typeof NUC.separarProximaAcao === "function") ? NUC.separarProximaAcao(dados.title) : null;
+    if(s && s.verbo) return s.verbo === "Aguardar" ? "espera" : "casa";
+    return ACAO_DA_CASA[dados.reason] ? "casa" : "espera";
+  }
   return GRUPO[dados.type] || "casa";
 }
 
