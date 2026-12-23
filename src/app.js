@@ -165,7 +165,8 @@ function pintar(){
   const comum = {stale:estado.stale && !estado.aLer && !estado.aLigar, razaoVelho:navigator.onLine ? "Não atualizou" : "Sem rede", lastSync:estado.lastSync, now:new Date().toISOString(),
                  projetos, semFinanceiro:!estado.financeiro,
                  frescura:estado.frescura || {}, tarefas:estado.tarefas,
-                 controlos:p => window.NUC && window.NUC.controlosDoProjeto ? window.NUC.controlosDoProjeto(p) : null,
+                 controlos:p => window.NUC && window.NUC.controlosDoProjeto ? window.NUC.controlosDoProjeto(p, null, {dinheiro:!!estado.financeiro}) : null,
+                 novaTarefaEm:() => window.NUC && window.NUC.controloDaTarefaEm ? window.NUC.controloDaTarefaEm(projetos, true) : "",
                  prazoDaTarefa};
   let html = "";
 
@@ -349,7 +350,6 @@ async function executar(acao, dados){
       return dados.projeto ? router.ir("projeto", dados.projeto) : router.ir("hoje");
     if(acao === "faturar" || acao === "cobrar" || acao === "abrir-financeiro")
       return router.ir("financeiro");
-    if(acao === "nova-tarefa") return novaTarefa(dados.projeto);
     if(acao === "nova-nota") return novaNota(dados.projeto);
     if(acao === "login") return auth.login();
     if(acao === "logout") return auth.logout();
@@ -456,30 +456,27 @@ function folha(titulo, corpo, aoConfirmar, validar, ler){
   if(primeiro) primeiro.focus();
 }
 
-async function novaTarefa(projectId){
-  folha("Nova tarefa",
-    '<label for="t">O que é preciso fazer</label>'
-    + '<input type="text" id="t" data-valor placeholder="Entregar elementos à Câmara">',
-    async titulo => {
-      if(!titulo) return;
-      const id = uuid();
-      const p = projetoPorId(projectId);
-      /* A tarefa aparece já: quem a escreveu tem de a ver, com rede ou sem
-         ela. O «pendente» diz que ainda não chegou ao Data Hub. */
-      const nova = {id, projectId, folderRef:p && p.folderRef, title:titulo,
-                    status:"aberta", dueAt:null, pendente:true};
-      estado.tarefas = estado.tarefas.concat([nova]);
-      await store.put("tasks", nova);
-      await sync.mutate({type:"task.create", entity:"Tasks", id, projectId,
-                         payload:{Title:titulo, EntityId:id, ProjectId:projectId,
-                                  Status:"aberta"}});
-      /* E ao ficheiro do projeto, que é a fonte: escrita só na List, a
-         tarefa vivia no SharePoint e não existia para quem abre o processo
-         no computador. Vai com o mesmo id — outro fazia dela duas. */
-      if(p && p.folderRef) await mandarAoProjeto("task.create", p, titulo, {id});
-      await actualizarPendentes();
-      pintar();
-    });
+async function novaTarefa(projectId, titulo){
+  titulo = String(titulo || "").trim();
+  if(!titulo) return;
+  const id = uuid();
+  const p = projetoPorId(projectId);
+  /* A tarefa aparece já: quem a escreveu tem de a ver, com rede ou sem
+     ela. O «pendente» diz que ainda não chegou ao Data Hub. */
+  const nova = {id, projectId:projectId || null, folderRef:p && p.folderRef, title:titulo,
+                status:"aberta", dueAt:null, pendente:true};
+  estado.tarefas = estado.tarefas.concat([nova]);
+  pintar();
+  await store.put("tasks", nova);
+  await sync.mutate({type:"task.create", entity:"Tasks", id, projectId:projectId || null,
+                     payload:{Title:titulo, EntityId:id, ProjectId:projectId || null,
+                              Status:"aberta"}});
+  /* E ao ficheiro do projeto, que é a fonte: escrita só na List, a
+     tarefa vivia no SharePoint e não existia para quem abre o processo
+     no computador. Vai com o mesmo id — outro fazia dela duas. */
+  if(p && p.folderRef) await mandarAoProjeto("task.create", p, titulo, {id});
+  await actualizarPendentes();
+  pintar();
 }
 
 async function concluirTarefa(id){
@@ -531,6 +528,8 @@ async function escolher(alvo, campo, valor, sel){
   sel.blur();
   try{
     if(campo === "tarefa") return await mudarPrazoDaTarefa(alvo, valor);
+    if(campo === "novaTarefa") return await novaTarefa(alvo, valor);
+    if(campo === "honorarios" && !estado.financeiro) return;
     const i = estado.projetos.findIndex(x => x.id === alvo);
     if(i < 0) return;
     const p = estado.projetos[i], agora = new Date().toISOString();
@@ -542,7 +541,8 @@ async function escolher(alvo, campo, valor, sel){
     estado.projetos = estado.projetos.map(x => x.id === alvo ? novo : x);
     pintar();
     await store.put("projects", novo);
-    await mandarAoProjeto("project.edit", p, null, {campos:m.campos});
+    if(campo === "honorarios") await mandarHonorarios(p, m.campos.honorarios);
+    else await mandarAoProjeto("project.edit", p, null, {campos:m.campos});
     pintar();
   }catch(e){ estado.erro = e.message || String(e); pintar(); }
 }
@@ -570,6 +570,18 @@ async function mandarAoProjeto(tipo, p, valor, extra){
   await sync.mutate({type:tipo, entity:"Commands", id, projectId:p.id,
     payload:{Title:tipo, EntityId:id, Type:tipo, EntityRef:p.id, Status:"pending",
              CreatedAt:new Date().toISOString(), Payload:JSON.stringify(carga)}});
+  await actualizarPendentes();
+}
+
+/* Os honorários não vão pela List «Commands», que a empresa toda lê: vão
+   pela do dinheiro, que só abre a quem o pode ver. O Mac lê-os de lá. */
+async function mandarHonorarios(p, valor){
+  const id = uuid();
+  await sync.mutate({type:"project.fees", entity:"ProjectFinance", id, projectId:p.id,
+    payload:{Title:"pedido", EntityId:id, UpdatedAt:new Date().toISOString(),
+             Payload:JSON.stringify({id, pedido:{tipo:"project.fees", status:"pending", projectId:p.id,
+               folderRef:p.folderRef, brand:p.brand || null, valor,
+               quem:(estado.utilizador || {}).upn || null, quando:new Date().toISOString()}})}});
   await actualizarPendentes();
 }
 

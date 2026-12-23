@@ -622,3 +622,9 @@ select.ed-leve{color:var(--muted); font-weight:600;}
   .linha-ed button.titulo{font-weight:600; font-size:.96rem;}
   .linha-ed .ed-prazo .etiq{align-self:baseline;}
 }
+
+/* honorários e tarefa nova, no próprio valor (2026-12-23) */
+.nova-tarefa{margin:6px 0 16px;}
+.nova-tarefa input.ed{width:100%;}
+.dinheiro td select.ed,.dinheiro td input.ed{text-align:right; text-align-last:right;}
+.dinheiro td input.ed{width:8em;}

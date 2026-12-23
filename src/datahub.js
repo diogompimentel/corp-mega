@@ -131,13 +131,21 @@ async function juntarFinanceiro(hub, projetos){
     return {projetos, semAcesso:true};
   }
   const porId = {};
-  (finance || []).forEach(f => { if(f && f.id) porId[f.id] = f; });
+  (finance || []).forEach(f => { if(f && f.id && !f.pedido) porId[f.id] = f; });
+  /* Honorários escritos no telemóvel que o Mac ainda não aplicou: mostram-se
+     já, senão a leitura seguinte trazia de volta o valor antigo. */
+  const pedidos = (finance || []).filter(f => f && f.pedido && f.pedido.tipo === "project.fees"
+      && (f.pedido.status || "pending") === "pending")
+    .sort((a, b) => String(a.pedido.quando).localeCompare(String(b.pedido.quando)));
+  const editar = typeof window !== "undefined" && window.NUC && window.NUC.editarCanonico;
+  const comPedido = p => editar ? pedidos.filter(f => f.pedido.projectId === p.id)
+    .reduce((r, f) => Object.assign(editar(r, {honorarios:f.pedido.valor}), {pendente:true}), p) : p;
 
   return {
     projetos: (projetos || []).map(p => {
       const meu = porId[p.id];
-      if(!meu) return p;
-      return Object.assign({}, p, {
+      if(!meu) return comPedido(p);
+      return comPedido(Object.assign({}, p, {
         finance: Object.assign({}, p.finance || {}, meu.finance || {}),
         /* A proveniência do dinheiro viaja com o dinheiro: em «Projects» ela
            vem vazia de propósito, porque «1.211,80 € recebidos para 495,00 €
@@ -145,8 +153,9 @@ async function juntarFinanceiro(hub, projetos){
         provenance: Object.assign({}, p.provenance || {}, meu.provenance || {}),
         health: (p.health || []).concat(
           (meu.health || []).filter(h => (p.health || []).indexOf(h) < 0))
-      });
+      }));
     }),
+    pedidos:pedidos.map(f => ({id:f.id, tipo:"project.fees", criadoEm:f.pedido.quando, pasta:f.pedido.folderRef || null, quem:f.pedido.quem || null})),
     faturacao:(finance || []).filter(f => f && (Array.isArray(f.documents) || f.months)),
     semAcesso:false
   };
@@ -169,7 +178,7 @@ export async function carregarCarteira(hub){
       let carga = {};
       try{ carga = JSON.parse(c.Payload || "{}"); }catch(e){}
       return {id:c.EntityId || c.id, tipo:c.Type, criadoEm:c.CreatedAt, pasta:carga.folderRef || null, quem:carga.quem || null};
-    });
+    }).concat(comDinheiro.pedidos || []);
   }).catch(() => { carteira.comandos = null; });
 
   /* ao mesmo tempo: uma a seguir à outra eram oito segundos à espera */

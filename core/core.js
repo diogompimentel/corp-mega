@@ -2838,6 +2838,52 @@ function datasProximas(hoje, atual, prefixo){
   }).join("");
 }
 
+/* ---------- dinheiro -----------------------------------------------------
+   Ao cêntimo quando há cêntimos: isto é o que se grava, não um resumo. */
+function eur(v){
+  var p = Math.abs(v).toFixed(2).split(".");
+  return (v < 0 ? "-" : "") + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (p[1] === "00" ? "" : "," + p[1]) + " €";
+}
+/* «9.250» são nove mil: em português o ponto separa milhares. */
+NUC.lerEuros = function(t){
+  var s = String(t == null ? "" : t).replace(/[\s\u00a0€]/g, "");
+  if(s.indexOf(",") >= 0){ if(!/^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(s)) return null; s = s.replace(/\./g, "").replace(",", "."); }
+  else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  return /^\d+(\.\d{1,2})?$/.test(s) ? Number(s) : null;
+};
+function caixaDosHonorarios(p){
+  var f = p.finance || {}, v = (typeof f.fees === "number") ? f.fees : null, fat = f.invoiced;
+  var atual = v === null ? "" : String(v), h = v === null ? opcao("", "por confirmar", "") : "";
+  if(v !== null) h += opcao(atual, v === 0 ? "sem honorários" : eur(v), atual);
+  if(typeof fat === "number" && fat > 0 && fat !== v) h += opcao(String(fat), "O já faturado · " + eur(fat), null);
+  if(v !== 0) h += opcao("0", "sem honorários", null);
+  return caixa(p.id, "honorarios", "Honorários, em euros, sem IVA", h + opcao(OUTRA, "Outro valor…", null), "euros",
+    v ? eur(v).replace(" €", "") : "");
+}
+
+/* ---------- uma tarefa nova ----------------------------------------------
+   As sugestões são as da próxima ação, com os verbos que dão uma tarefa
+   nossa. «Aguardar» não é uma tarefa; «Reunir» pede com quem. */
+NUC.controloDaNovaTarefa = function(p){
+  if(!p || !p.id || !p.folderRef) return "";
+  var s = p.brand === "opere" ? SUGESTOES_OPERE : SUGESTOES;
+  return caixa(p.id, "novaTarefa", "Nova tarefa", opcao("", "nova tarefa…", "") + opcao(OUTRA, "Escrever…", null)
+    + ["Entregar","Enviar","Pedir","Rever","Visitar"].map(function(v){
+        return grupo(v, (s[v] || []).map(function(x){
+          /* «PIP» fica em maiúsculas */
+          var t = v + " " + (/^[A-Z\u00c0-\u00dd]{2}/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1));
+          return opcao(t, t, null);
+        }).join("")); }).join(""), "text", "", "ed-nova");
+};
+/* Fora de um projeto: escolhe-se em qual, e escreve-se no mesmo sítio. */
+NUC.controloDaTarefaEm = function(projetos, semProjeto){
+  var lista = (projetos || []).filter(function(p){ return p && p.id && p.folderRef; });
+  if(!lista.length && !semProjeto) return "";
+  return caixa("", "tarefaEm", "Nova tarefa: em que projeto", opcao("", "nova tarefa em…", "")
+    + (semProjeto ? opcao("-", "Sem projeto", null) : "")
+    + lista.map(function(p){ return opcao(p.id, p.name || p.folderRef, null); }).join(""), null, null, "ed-nova");
+};
+
 function lerAcao(p, agora){
   var texto = String(p.nextAction || "").trim();
   var d = NUC.dataNaAcao(texto, agora || new Date().toISOString());
@@ -2878,7 +2924,9 @@ function caixaDoPrazo(p, a, hoje){
 /* ---------- o que se mostra ---------------------------------------------
    Cada chave é o HTML de um valor editável, para o ecrã pôr onde o valor
    já estava. «p» é o projeto canónico. */
-NUC.controlosDoProjeto = function(p, agora){
+/* «dinheiro» só vem de quem confirmou que a pessoa o pode ver: sem ele, a
+   caixa dos honorários não existe — nem vazia. */
+NUC.controlosDoProjeto = function(p, agora, opts){
   if(!p || !p.id || !p.folderRef) return null;
   var hoje = hojeDe(agora), a = lerAcao(p, agora), opere = p.brand === "opere", d = p.delivery || {};
   var fases = NUC.fasesDaLinha(opere ? "opere" : "corp");
@@ -2886,6 +2934,8 @@ NUC.controlosDoProjeto = function(p, agora){
   var estados = ESTADOS.filter(function(e){ return e !== (opere ? "Ação CO.RP" : "Ação OPERE"); });
   var temEstado = estados.indexOf(p.operationalState) >= 0;
   return {
+    honorarios:(opts && opts.dinheiro) ? caixaDosHonorarios(p) : "",
+    novaTarefa:NUC.controloDaNovaTarefa(p),
     verbo:caixa(p.id, "verbo", "O que é preciso fazer",
       (a.verbo ? "" : opcao("", "ação?", "")) + NUC.VERBOS_DA_ACAO.map(function(v){ return opcao(v, v, a.verbo); }).join(""),
       null, null, "ed-verbo" + (a.verbo === "Aguardar" ? " ed-leve" : "")),
@@ -2933,6 +2983,11 @@ NUC.mudancaEditavel = function(p, campo, valor, agora, verboNoEcra){
     else return {erro:"Isso não é uma data."};
     return {campos:c};
   }
+  if(campo === "honorarios"){
+    if(!v) return {espera:true};
+    var euros = NUC.lerEuros(v);
+    return euros === null ? {erro:"Não percebi o valor. Escreva-o assim: 9.250 ou 9.250,50."} : {campos:{honorarios:euros}};
+  }
   if(campo === "fase") return v ? {campos:{fase:v}} : {espera:true};
   if(campo === "estado") return v ? {campos:{estado:v}} : {espera:true};
   if(campo === "inicio" || campo === "estadoDesde"){
@@ -2970,8 +3025,18 @@ NUC.editarProjeto = function(proj, c, opts){
   }
   if(!mau && c.proximaAcao)
     passar(NUC.definirEstadoOperacional(proj, {proximaAcao:String(c.proximaAcao), porque:opts.porque}, {por:opts.por, desde:hoje}));
+  if(!mau && c.honorarios !== undefined) passar(escreverHonorarios(proj, c.honorarios));
   return mau || {ok:true, mexeu:mexeu};
 };
+/* O acordado, escrito por uma pessoa: manda sobre a proposta e o catálogo. */
+function escreverHonorarios(proj, valor){
+  if(typeof valor !== "number" || !isFinite(valor) || valor < 0) return {ok:false, razao:"honorarios-invalidos", porque:"os honorários têm de ser um valor em euros"};
+  var antes = NUC.ler(proj, "custos.honorarios");
+  if(antes && antes.valor === valor && NUC.eHumano(antes)) return {ok:true, mexeu:false};
+  NUC.definirHonorarios(proj, valor, {fonte:"acordado com o cliente", estado:"manual"});
+  var ficou = NUC.ler(proj, "custos.honorarios");
+  return (ficou && ficou.valor === valor && NUC.eHumano(ficou)) ? {ok:true, mexeu:true} : {ok:false, razao:"honorarios-nao-gravados"};
+}
 
 /* O mesmo no projeto canónico: o telemóvel mostra já o que se escolheu,
    antes de o Mac o escrever no processo. */
@@ -2990,6 +3055,15 @@ NUC.editarCanonico = function(p, c, agora){
     d = {fase:c.fase, desde:c.inicio || hoje};
   }
   if(c.inicio){ d.desde = c.inicio; d.fase = r.phase; }
+  if(c.honorarios !== undefined){
+    /* a quota escrita à mão faz cair o contrato do catálogo, e é honorário inteiro */
+    var f = Object.assign({}, p.finance || {}), pago = (typeof f.invoicedFees === "number") ? f.invoicedFees : f.invoiced;
+    f.fees = c.honorarios; f.contract = null; f.feesPartial = false;
+    f.toInvoice = f.billingClosed ? 0 : (typeof pago === "number" && pago <= f.fees ? Math.round((f.fees - pago) * 100) / 100 : null);
+    r.finance = f;
+    r.health = (p.health || []).filter(function(x){ return x !== "fees-review"; });
+    r.provenance = Object.assign({}, p.provenance || {}, {fees:"acordado com o cliente"});
+  }
   if(c.semanas !== undefined) d.semanasEscritas = c.semanas;
   if(d.fase){
     d.semanas = (typeof d.semanasEscritas === "number") ? d.semanasEscritas : (d.semanasProposta || null);
@@ -3004,37 +3078,49 @@ NUC.editarCanonico = function(p, c, agora){
    «Outra data…» e «Outra coisa…» trocam a caixa por um campo no mesmo
    sítio; Enter ou sair grava, Escape desiste. «aoEscolher(alvo, campo,
    valor, elemento)» recebe a escolha. */
+function escreverNoSitio(sel, tipo, inicial, voltarA, rotulo, aoGravar){
+  var campo = sel.ownerDocument.createElement("input"), acabou = false;
+  campo.type = tipo === "date" ? "date" : "text"; campo.value = inicial; campo.className = "ed ed-livre";
+  if(tipo === "euros") campo.inputMode = "decimal";
+  campo.setAttribute("aria-label", rotulo);
+  if(tipo !== "date" && !inicial) campo.placeholder = tipo === "euros" ? "9.250" : "o que falta fazer";
+  function fechar(gravar){
+    if(acabou) return;
+    acabou = true;
+    var v = campo.value.trim();
+    sel.value = voltarA; sel.hidden = false; campo.remove();
+    if(gravar && v && v !== inicial) aoGravar(v);
+  }
+  campo.addEventListener("click", function(e){ e.stopPropagation(); });
+  campo.addEventListener("keydown", function(e){
+    e.stopPropagation();
+    if(e.key === "Enter"){ e.preventDefault(); fechar(true); }
+    if(e.key === "Escape") fechar(false);
+  });
+  campo.addEventListener("blur", function(){ fechar(true); });
+  sel.hidden = true;
+  sel.parentNode.insertBefore(campo, sel.nextSibling);
+  campo.focus();
+  if(tipo !== "date") campo.select();
+  else if(typeof campo.showPicker === "function"){ try{ campo.showPicker(); }catch(e){} }
+}
 NUC.ligarEditaveis = function(raiz, aoEscolher){
   if(!raiz || typeof raiz.querySelectorAll !== "function") return;
   [].forEach.call(raiz.querySelectorAll("select[data-ed]"), function(sel){
     var antes = sel.value, alvo = sel.getAttribute("data-ed-alvo"), campo = sel.getAttribute("data-ed");
+    var rotulo = sel.getAttribute("aria-label");
     /* a linha à volta também se clica, e abria o projeto */
     ["click", "keydown"].forEach(function(ev){ sel.addEventListener(ev, function(e){ e.stopPropagation(); }); });
     sel.addEventListener("change", function(){
-      if(sel.value !== OUTRA){ aoEscolher(alvo, campo, sel.value, sel); return; }
-      var tipo = sel.getAttribute("data-ed-livre"), inicial = sel.getAttribute("data-ed-valor") || "";
-      var campoLivre = sel.ownerDocument.createElement("input"), acabou = false;
-      campoLivre.type = tipo; campoLivre.value = inicial; campoLivre.className = "ed ed-livre";
-      campoLivre.setAttribute("aria-label", sel.getAttribute("aria-label"));
-      function fechar(gravar){
-        if(acabou) return;
-        acabou = true;
-        var v = campoLivre.value.trim();
-        sel.value = antes; sel.hidden = false; campoLivre.remove();
-        if(gravar && v && v !== inicial) aoEscolher(alvo, campo, v, sel);
+      if(campo === "tarefaEm"){
+        var em = sel.value;
+        if(em) escreverNoSitio(sel, "text", "", "", "Nova tarefa em " + sel.options[sel.selectedIndex].text,
+          function(v){ aoEscolher(em === "-" ? "" : em, "novaTarefa", v, sel); });
+        return;
       }
-      campoLivre.addEventListener("click", function(e){ e.stopPropagation(); });
-      campoLivre.addEventListener("keydown", function(e){
-        e.stopPropagation();
-        if(e.key === "Enter"){ e.preventDefault(); fechar(true); }
-        if(e.key === "Escape") fechar(false);
-      });
-      campoLivre.addEventListener("blur", function(){ fechar(true); });
-      sel.hidden = true;
-      sel.parentNode.insertBefore(campoLivre, sel.nextSibling);
-      campoLivre.focus();
-      if(tipo === "text") campoLivre.select();
-      else if(typeof campoLivre.showPicker === "function"){ try{ campoLivre.showPicker(); }catch(e){} }
+      if(sel.value !== OUTRA){ aoEscolher(alvo, campo, sel.value, sel); return; }
+      escreverNoSitio(sel, sel.getAttribute("data-ed-livre"), sel.getAttribute("data-ed-valor") || "", antes, rotulo,
+        function(v){ aoEscolher(alvo, campo, v, sel); });
     });
   });
 };

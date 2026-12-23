@@ -7,8 +7,10 @@ import {esc, prazo, vazio} from "../formato.js";
 export function render(modelo){
   modelo = modelo || {};
   const tarefas = (modelo.tarefas || []).filter(t => t.status !== "concluida" && !t.completedAt);
+  /* a nova abre-se numa caixa: escolhe-se o projeto e escreve-se ali */
+  const nova = modelo.novaTarefaEm ? '<div class="nova-tarefa">' + modelo.novaTarefaEm() + '</div>' : "";
   if(!tarefas.length)
-    return '<h1>Tarefas</h1>' + vazio("Nenhuma tarefa aberta.",
+    return '<h1>Tarefas</h1>' + nova + vazio("Nenhuma tarefa aberta.",
       "As tarefas criadas aqui e no desktop aparecem nesta lista.");
 
   const nome = id => {
@@ -18,8 +20,7 @@ export function render(modelo){
 
   return '<h1>Tarefas</h1>'
     + '<p class="sub">' + tarefas.length + ' aberta(s)</p>'
-    + '<div class="acoes"><button type="button" class="acao acao-forte" '
-    + 'data-acao="nova-tarefa">Nova tarefa</button></div>'
+    + nova
     + '<ul class="lista">' + tarefas.map(t => {
         const p = prazo(t.dueAt, modelo.now);
         const ed = modelo.prazoDaTarefa ? modelo.prazoDaTarefa(t) : "";

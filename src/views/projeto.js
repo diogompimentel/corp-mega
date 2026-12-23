@@ -161,7 +161,8 @@ export function render(modelo){
             + (typeof f.expenses === "number"
                 ? linhaDinheiro("Despesas", f.expenses) : ""));
         var linhas = (modelo.semFinanceiro ? ""
-          : linhaDinheiro("Honorários", f.fees)
+          : (c2 && c2.honorarios ? '<tr><td>Honorários</td><td>' + c2.honorarios + '</td></tr>'
+                                 : linhaDinheiro("Honorários", f.fees))
             + (typeof f.successFee === "number"
                 /* Prevista na proposta, só é devida se o concurso for ganho;
                    já faturada, é sinal de que foi. */
@@ -215,20 +216,20 @@ export function render(modelo){
     + '</div>'
 
     + '<div class="acoes">'
-    + '<button type="button" class="acao acao-forte" data-acao="nova-tarefa"'
-    + ' data-projeto="' + esc(p.id) + '">Nova tarefa</button>'
     + '<button type="button" class="acao" data-acao="nova-nota"'
     + ' data-projeto="' + esc(p.id) + '">Nota/decisão</button>'
     + '</div>'
 
+    + ((modelo.tarefas && modelo.tarefas.length) || (c2 && c2.novaTarefa) ? '<h2>Tarefas</h2>' : '')
     + (modelo.tarefas && modelo.tarefas.length
-        ? '<h2>Tarefas</h2><p class="sub">Toque numa para a concluir.</p><ul class="lista">' + modelo.tarefas.map(t =>
+        ? '<p class="sub">Toque numa para a concluir.</p><ul class="lista">' + modelo.tarefas.map(t =>
             '<li class="com-ed"><button type="button" class="linha" data-acao="concluir-tarefa"'
             + ' data-item="' + esc(t.id) + '">'
             + '<span class="titulo">' + esc(t.title || t.titulo) + '</span>'
             + '</button>' + (modelo.prazoDaTarefa ? modelo.prazoDaTarefa(t) : '') + '</li>').join("")
           + '</ul>'
         : '')
+    + (c2 && c2.novaTarefa ? '<div class="nova-tarefa">' + c2.novaTarefa + '</div>' : '')
 
     + (modelo.notas && modelo.notas.length
         ? '<h2>Notas e decisões</h2><ul class="lista">' + modelo.notas.map(n =>
