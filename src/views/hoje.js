@@ -8,7 +8,7 @@
    Só entra o que exige uma decisão ou um gesto. Um projeto suspenso é um
    facto; não é uma ação, e não vem para aqui ocupar o polegar. */
 import {esc, prazo, vazio, avisoVelho, euros} from "../formato.js";
-import {comVerbo} from "../verbos.js";
+import {comVerbo, separar} from "../verbos.js";
 
 const RAZAO = {
   task:"tarefa", meeting:"reunião", quality:"dados por resolver",
@@ -110,10 +110,15 @@ export function render(modelo){
    juntos, a frase passa a ser um cabeçalho com a conta, e cada linha fica
    com o nome do projeto, que é o que muda. Um item sozinho continua como
    estava — um cabeçalho para uma linha só seria arrumação a mais. */
+/* Uma próxima ação escrita, com verbo, não se agrupa: com o cabeçalho
+   «Entregar estudo prévio · 2» por cima, lia-se a ação antes do projeto e
+   parecia um item à parte (Diogo, 2026-12-23). Cada projeto fica na sua
+   linha, nome primeiro. O que se agrupa é o que falta escrever. */
 function agrupar(itens){
   const por = {}, ordem = [];
-  itens.forEach(i => {
-    const k = String(i.title || "") + "|" + i.type;
+  itens.forEach((i, n) => {
+    const k = (i.type === "next-action" && separar(i.title).verbo)
+      ? "sozinho:" + n : String(i.title || "") + "|" + i.type;
     if(!por[k]){ por[k] = {titulo:i.title, itens:[]}; ordem.push(por[k]); }
     por[k].itens.push(i);
   });

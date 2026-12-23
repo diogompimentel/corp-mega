@@ -25,5 +25,9 @@ export function separar(texto){
 export function comVerbo(texto){
   const s = separar(texto);
   if(!s.verbo) return esc(texto);
-  return '<b class="verbo" data-verbo="' + esc(s.verbo.toLowerCase()) + '">' + esc(s.verbo) + '</b>' + (s.oque ? ' ' + esc(s.oque) : '');
+  /* «projeto de execução» em minúscula, logo a seguir à etiqueta, lia-se
+     como o resto de uma frase cortada: começa por maiúscula (Diogo,
+     2026-12-23). Só no ecrã — o que está guardado não muda. */
+  const oque = s.oque ? s.oque.charAt(0).toUpperCase() + s.oque.slice(1) : "";
+  return '<b class="verbo" data-verbo="' + esc(s.verbo.toLowerCase()) + '">' + esc(s.verbo) + '</b>' + (oque ? ' ' + esc(oque) : '');
 }
