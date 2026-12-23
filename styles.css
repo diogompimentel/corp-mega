@@ -286,9 +286,11 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 
 
 /* o verbo da próxima ação, em destaque no Hoje; o resto lê-se mais leve */
-.verbo{display:inline-block; margin-right:2px; padding:1px 7px; border-radius:999px;
-  background:var(--tinta); color:var(--fundo); font-size:.72em; font-weight:700;
-  letter-spacing:.06em; text-transform:uppercase; vertical-align:.12em;}
+/* O verbo numa coluna de largura certa, para o «o quê» começar sempre no
+   mesmo sítio; discreto, em versaletes — a etiqueta cheia destacava mais do
+   que o resto da linha (Diogo, 2026-12-23). */
+.verbo{display:inline-block; width:7.6em; font-size:.7em; font-weight:600; letter-spacing:.08em;
+  text-transform:uppercase; color:var(--muted); vertical-align:.08em;}
 .hoje-tarefa:has(.verbo){font-weight:500;}
 /* Primeiro o projeto, por baixo o que há a fazer; no PC na mesma linha. */
 .titulo .o-que{display:block; margin-top:2px; font-weight:400;}
@@ -299,7 +301,7 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
 .passo-barra span.cheio{background:var(--tinta);}
 .passo b{font-size:.86rem; font-weight:600; font-variant-numeric:tabular-nums; min-width:3.2em; text-align:right;}
 /* aguardar é a bola do lado de outros: só o contorno */
-.verbo[data-verbo="aguardar"]{background:transparent; color:var(--tinta); box-shadow:inset 0 0 0 1px var(--tinta);}
+.verbo[data-verbo="aguardar"]{font-weight:500;}
 
 /* o trabalho que se repete em vários projetos */
 .hoje-tarefa{margin:14px 0 6px; font-size:.92rem; font-weight:600; letter-spacing:0; text-transform:none;}
