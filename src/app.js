@@ -390,7 +390,7 @@ async function executar(acao, dados){
 /* ---------- as ações de escrita ---------------------------------------- */
 /* «validar», se vier, devolve uma frase quando o valor não serve: a folha
    mostra-a e não fecha. */
-function folha(titulo, corpo, aoConfirmar, validar){
+function folha(titulo, corpo, aoConfirmar, validar, ler){
   const d = document.createElement("div");
   d.className = "folha";
   d.innerHTML = '<h2>' + titulo + '</h2>' + corpo
@@ -407,15 +407,23 @@ function folha(titulo, corpo, aoConfirmar, validar){
     aviso.hidden = !frase;
     return frase;
   };
+  /* «ler» junta vários campos num valor; sem ele, vale o campo «data-valor» */
+  const valorDe = () => {
+    if(ler) return ler(d);
+    const c = d.querySelector("[data-valor]");
+    return c ? c.value : null;
+  };
   d.querySelector("[data-ok]").addEventListener("click", () => {
-    const valor = d.querySelector("[data-valor]");
-    if(avisar(valor ? valor.value : null)) return;
-    aoConfirmar(valor ? valor.value : null);
+    const valor = valorDe();
+    if(avisar(valor)) return;
+    aoConfirmar(valor);
     fechar();
   });
   const campo = d.querySelector("[data-valor]");
-  if(campo && validar) campo.addEventListener("input", () => avisar(campo.value));
-  if(campo) campo.focus();
+  if(validar) d.querySelectorAll("[data-valor],[data-verbo]").forEach(c =>
+    c.addEventListener(c.tagName === "SELECT" ? "change" : "input", () => avisar(valorDe())));
+  const primeiro = d.querySelector("[data-verbo]") || campo;
+  if(primeiro) primeiro.focus();
 }
 
 async function novaTarefa(projectId){
@@ -550,18 +558,30 @@ async function mudarFase(projectId){
 async function definirProximaAcao(projectId){
   const p = projetoPorId(projectId);
   if(!p) return;
+  const N = window.NUC;
+  const antes = N.separarProximaAcao(p.nextAction || "");
+  const aspas = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  /* Um verbo da lista e o quê: «Aguardar — parecer da RAN». Escrita à mão
+     repetia o estado e não dizia de que lado estava a bola (Diogo, 2026-12-23). */
   folha("Próxima ação",
-    '<label for="a">O que tem de acontecer a seguir</label>'
-    + '<input type="text" id="a" data-valor value="' + (p.nextAction || "")
-    + '" placeholder="Entregar elementos à Câmara">',
-    async texto => {
+    '<label for="av">O que é preciso fazer</label>'
+    + '<select id="av" data-verbo><option value="">— escolher —</option>'
+    + N.VERBOS_DA_ACAO.map(v => '<option' + (v === antes.verbo ? ' selected' : '') + '>' + v + '</option>').join("")
+    + '</select>'
+    + '<label for="a">O quê</label>'
+    + '<input type="text" id="a" data-valor value="' + aspas(antes.oque)
+    + '" placeholder="estudo prévio à Câmara">',
+    async par => {
+      const texto = N.juntarProximaAcao(par.verbo, par.oque, p.nextAction || "");
       if(!texto || texto === p.nextAction) return;
       p.nextAction = texto;
       p.pendente = true;
       await store.put("projects", p);
       await mandarAoProjeto("project.nextAction", p, texto);
       pintar();
-    }, criticaDaProximaAcao);
+    }, par => N.faltaNaProximaAcao(par.verbo, par.oque)
+              || criticaDaProximaAcao(N.juntarProximaAcao(par.verbo, par.oque)),
+    d => ({verbo:d.querySelector("[data-verbo]").value, oque:d.querySelector("[data-valor]").value}));
 }
 /* A 22-12-2026 três próximas ações eram estados — «Em obra», «Concluído»,
    «A aguardar Câmara» — e o Mac recusou-as horas depois, sem ninguém ver.

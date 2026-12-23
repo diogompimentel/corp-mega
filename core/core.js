@@ -2458,6 +2458,45 @@ NUC.criticaDaProximaAcao = function(texto, proj){
        + ", não a próxima ação. Escreva o que é preciso fazer a seguir.";
 };
 
+/* A próxima ação começa por um verbo escolhido de uma lista curta e diz a
+   seguir o quê: «Aguardar — parecer da RAN», «Entregar — estudo prévio à
+   Câmara». Escrita à mão, repetia o estado («Em obra» com próxima ação
+   «Obra») e não se percebia se a bola estava do nosso lado (Diogo,
+   2026-12-23). Fica guardada como uma frase, como sempre foi: os ficheiros
+   dos projetos não mudam de forma, e as frases antigas continuam a ler-se. */
+NUC.VERBOS_DA_ACAO = ["Entregar", "Enviar", "Pedir", "Aguardar", "Reunir", "Visitar", "Rever", "Faturar"];
+NUC.separarProximaAcao = function(texto){
+  var t = String(texto == null ? "" : texto).trim();
+  if(!t) return {verbo:"", oque:""};
+  var baixo = achatarFrase(t);
+  for(var i = 0; i < NUC.VERBOS_DA_ACAO.length; i++){
+    var v = NUC.VERBOS_DA_ACAO[i], vb = achatarFrase(v);
+    if(baixo === vb) return {verbo:v, oque:""};
+    if(baixo.indexOf(vb + " ") === 0){
+      var resto = t.slice(v.length).replace(/^\s*[—–:-]?\s*/, "");
+      return {verbo:v, oque:resto};
+    }
+  }
+  return {verbo:"", oque:t};
+};
+NUC.juntarProximaAcao = function(verbo, oque, original){
+  var v = String(verbo || "").trim(), o = String(oque || "").trim();
+  /* sem mexer, a frase antiga fica como estava, e não se regrava o ficheiro */
+  if(original !== undefined && original !== null){
+    var antes = NUC.separarProximaAcao(original);
+    if(antes.verbo === v && antes.oque === o) return String(original).trim();
+  }
+  if(!o) return "";
+  return v ? (v + " — " + o) : o;
+};
+/* O que falta para a frase ser uma ação: o verbo e o quê. Uma frase antiga
+   sem verbo da lista lê-se, mas não se grava outra assim. */
+NUC.faltaNaProximaAcao = function(verbo, oque){
+  if(!String(verbo || "").trim()) return "Escolha o que é preciso fazer: entregar, aguardar, pedir…";
+  if(!String(oque || "").trim()) return "Diga o quê: «" + verbo + " — …».";
+  return null;
+};
+
 NUC.definirEstadoOperacional = function(proj, dados, opcoes){
   if(!proj) return {ok:false, razao:"sem-projeto"};
   dados = dados || {}; opcoes = opcoes || {};
