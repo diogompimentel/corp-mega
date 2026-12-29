@@ -58,6 +58,33 @@ export async function login(){
   await app.loginRedirect({scopes:ESCOPOS_BASE.concat(ESCOPOS_DADOS)});
 }
 
+/* Neste aparelho entra-se sempre com a mesma conta (Diogo, 2026-12-29). O que
+   se guarda é só o endereço da conta: os tokens continuam na sessão do
+   browser, e quem deixa entrar é a Microsoft, de cada vez. «Sair» esquece-o. */
+const CHAVE_CONTA = "corp-conta", CHAVE_TENTOU = "corp-entrada-tentada";
+function guardar(upn){
+  try{ upn ? window.localStorage.setItem(CHAVE_CONTA, upn) : window.localStorage.removeItem(CHAVE_CONTA); }
+  catch(e){ /* sem armazenamento, entra-se à mão */ }
+}
+export function lembrar(){
+  if(!contaActiva) return;
+  guardar(contaActiva.username);
+  try{ window.sessionStorage.removeItem(CHAVE_TENTOU); }catch(e){ /* idem */ }
+}
+/* Uma tentativa por janela: se a Microsoft a recusar, volta-se à app e não se
+   fica a saltar de uma página para a outra. */
+export async function entrarSozinho(){
+  if(!app || contaActiva) return false;
+  let upn = null;
+  try{
+    upn = window.localStorage.getItem(CHAVE_CONTA);
+    if(!upn || window.sessionStorage.getItem(CHAVE_TENTOU)) return false;
+    window.sessionStorage.setItem(CHAVE_TENTOU, "1");
+  }catch(e){ return false; }
+  await app.loginRedirect({scopes:ESCOPOS_BASE.concat(ESCOPOS_DADOS), loginHint:upn});
+  return true;
+}
+
 export async function token(scopes){
   if(!app || !contaActiva) throw new Error("sem sessão");
   const pedido = {scopes:scopes || ESCOPOS_DADOS, account:contaActiva};
@@ -76,6 +103,7 @@ export async function token(scopes){
 export async function logout(){
   if(!app) return;
   contaActiva = null;
+  guardar(null);
   await app.logoutRedirect();
 }
 

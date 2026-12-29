@@ -53,7 +53,7 @@ export function render(modelo){
   const pendentes = modelo.pendentes || 0;
   const conflitos = modelo.conflitos || 0;
 
-  return '<h1>Login</h1>'
+  return '<h1>' + (u ? 'Conta' : 'Login') + '</h1>'
     + (u
         ? '<div class="cartao"><b>' + esc(u.nome || u.upn || "") + '</b>'
           + '<p class="meta">' + esc(u.upn || "") + (u.papel ? " · " + esc(u.papel) : "") + '</p>'

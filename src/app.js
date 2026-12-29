@@ -253,6 +253,7 @@ function marcarNavegacao(rota){
     const minha = a.getAttribute("data-rota") || a.getAttribute("data-area");
     /* uma área que a conta não pode ver não aparece, como no Perfil */
     if(minha === "financeiro") a.hidden = !estado.financeiro;
+    if(minha === "perfil") a.textContent = estado.utilizador ? (estado.utilizador.nome || estado.utilizador.upn) : "Login";
     if(minha === rota || (rota === "projeto" && minha === "projetos"))
       a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -1183,6 +1184,14 @@ async function arrancar(){
   if(botaoDoMenu) botaoDoMenu.addEventListener("click", () => menu(!document.body.classList.contains("menu-aberto")));
   if(fundoDoMenu) fundoDoMenu.addEventListener("click", () => menu(false));
   document.querySelectorAll(".lado-menu a").forEach(a => a.addEventListener("click", () => menu(false)));
+  /* «Login» entra logo na Microsoft (Diogo, 2026-12-29). Com sessão feita
+     mostra quem entrou e leva à página onde se sincroniza e se sai. */
+  const login = document.querySelector('.lado-menu [data-area="perfil"]');
+  if(login) login.addEventListener("click", ev => {
+    if(estado.utilizador || estado.aLigar || estado.erro || !navigator.onLine) return;
+    ev.preventDefault();
+    auth.login().catch(() => router.ir("perfil"));
+  });
   document.addEventListener("keydown", ev => {
     if(ev.key === "Escape" && document.body.classList.contains("menu-aberto")){ menu(false); if(botaoDoMenu) botaoDoMenu.focus(); }
   });
@@ -1227,6 +1236,7 @@ async function arrancar(){
         hub = null; estado.aLigar = false; pintar(); return;
       }
       estado.utilizador = {upn:conta.username, nome:conta.name, papel:autorizado.papel};
+      auth.lembrar();
       estado.financeiro = podeVerFinanceiro(autorizado.registo);
       estado.pessoas = autorizado.pessoas || {};
       estado.aLigar = false;
@@ -1237,6 +1247,10 @@ async function arrancar(){
       pintar();
     }
   }else{
+    /* já se entrou neste aparelho: entra-se outra vez sem pedir nada */
+    if(r.ok && navigator.onLine){
+      try{ if(await auth.entrarSozinho()) return; }catch(e){ /* fica o «Login» no menu */ }
+    }
     estado.aLigar = false;
     pintar();
   }
