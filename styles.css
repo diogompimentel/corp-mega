@@ -711,3 +711,33 @@ summary.fat-linha>.fat-v:nth-child(2):last-child{grid-column:2/-1;}
 /* parado há 60 dias ou mais, à espera de outros */
 .lista-hoje .ha.ha-parado{color:var(--erro);}
 .lista-hoje .ha b{font-weight:600;}
+
+/* o visto: sim ou não com um clique (Diogo, 2026-12-29). Lê-se a palavra;
+   o quadrado diz que se carrega. */
+.ed-visto{display:inline-flex; align-items:baseline; gap:8px; cursor:pointer; white-space:nowrap; vertical-align:baseline;}
+.ed-visto input[type=checkbox]{-webkit-appearance:none; appearance:none; flex:0 0 auto; align-self:center; width:17px; height:17px; min-width:0; min-height:0; margin:0; padding:0;
+  border:1.5px solid #a59f95; border-radius:3px; background:var(--papel) center/11px no-repeat; cursor:pointer; transition:background-color .15s,border-color .15s,transform .15s;}
+.ed-visto:hover input[type=checkbox]{border-color:var(--tinta);}
+.ed-visto input[type=checkbox]:active{transform:scale(.86);}
+.ed-visto input[type=checkbox]:focus-visible{outline:2px solid var(--tinta); outline-offset:2px;}
+.ed-visto input[type=checkbox]:checked{background-color:var(--tinta); border-color:var(--tinta);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5l3.5 3.5L11 1.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E");}
+.ed-visto.ed-f-parte input[type=checkbox]:not(:checked){background-image:linear-gradient(var(--tinta),var(--tinta)); background-size:9px 2px;}
+.ed-visto.ed-t-por-fazer span,.ed-visto.ed-f-nao span{color:var(--muted);}
+/* a regra geral dos rótulos de formulário não é para os vistos */
+label.ed-visto{margin:0; font-size:.92rem; font-weight:400; letter-spacing:0; text-transform:none; color:inherit;}
+/* as fases: o nome e o valor numa linha, os dois vistos por baixo; no PC as
+   quatro colunas da ficha de cima */
+.fases{list-style:none; margin:0; padding:0;}
+.fases li{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 12px; align-items:baseline; padding:12px 0; border-top:1px solid var(--linha);}
+.fases li:first-child{border-top:0;}
+.fases .em-curso{font-weight:600;}
+.fases .euros{grid-column:2; grid-row:1; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.fases .t{grid-column:1; grid-row:2;} .fases .f{grid-column:2; grid-row:2; justify-self:end;}
+@media (pointer:coarse){ label.ed-visto{min-height:44px; align-items:center;} .ed-visto input[type=checkbox]{width:22px; height:22px;} }
+@media (min-width:900px){
+  .fases li{grid-template-columns:repeat(4,minmax(0,1fr)); gap:0;}
+  .fases .nome{grid-column:1;} .fases .t{grid-column:2; grid-row:1;} .fases .f{grid-column:3; grid-row:1; justify-self:start;}
+  .fases .euros{grid-column:4; text-align:left;}
+}
+@media (prefers-reduced-motion:reduce){ .ed-visto input[type=checkbox]{transition:none;} }

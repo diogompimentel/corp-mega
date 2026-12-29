@@ -134,12 +134,13 @@ async function juntarFinanceiro(hub, projetos){
   (finance || []).forEach(f => { if(f && f.id && !f.pedido) porId[f.id] = f; });
   /* Honorários escritos no telemóvel que o Mac ainda não aplicou: mostram-se
      já, senão a leitura seguinte trazia de volta o valor antigo. */
-  const pedidos = (finance || []).filter(f => f && f.pedido && f.pedido.tipo === "project.fees"
+  const pedidos = (finance || []).filter(f => f && f.pedido && (f.pedido.tipo === "project.fees" || f.pedido.tipo === "project.billed")
       && (f.pedido.status || "pending") === "pending")
     .sort((a, b) => String(a.pedido.quando).localeCompare(String(b.pedido.quando)));
   const editar = typeof window !== "undefined" && window.NUC && window.NUC.editarCanonico;
   const comPedido = p => editar ? pedidos.filter(f => f.pedido.projectId === p.id)
-    .reduce((r, f) => Object.assign(editar(r, {honorarios:f.pedido.valor}), {pendente:true}), p) : p;
+    .reduce((r, f) => Object.assign(editar(r, f.pedido.tipo === "project.billed"
+      ? {faturadas:f.pedido.faturadas} : {honorarios:f.pedido.valor}), {pendente:true}), p) : p;
 
   return {
     projetos: (projetos || []).map(p => {
@@ -155,7 +156,7 @@ async function juntarFinanceiro(hub, projetos){
           (meu.health || []).filter(h => (p.health || []).indexOf(h) < 0))
       }));
     }),
-    pedidos:pedidos.map(f => ({id:f.id, tipo:"project.fees", criadoEm:f.pedido.quando, pasta:f.pedido.folderRef || null, quem:f.pedido.quem || null})),
+    pedidos:pedidos.map(f => ({id:f.id, tipo:f.pedido.tipo, criadoEm:f.pedido.quando, pasta:f.pedido.folderRef || null, quem:f.pedido.quem || null})),
     faturacao:(finance || []).filter(f => f && (Array.isArray(f.documents) || f.months)),
     semAcesso:false
   };

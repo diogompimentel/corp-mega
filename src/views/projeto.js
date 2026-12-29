@@ -123,6 +123,16 @@ export function render(modelo){
         + '<div><dt>Estado</dt><dd>' + c2.estado + (c2.desde ? '<span class="desde">desde ' + c2.desde + '</span>' : '') + '</dd></div>'
         + '</dl>' : '')
 
+    /* As fases da proposta, com o que está concluído e o que está faturado:
+       vê-se e muda-se com um toque (Diogo, 2026-12-29). */
+    + (c2 && c2.fases && c2.fases.length ? '<div class="cartao"><b>Fases</b><ul class="fases">'
+        + c2.fases.map(x => '<li><span class="nome' + (x.work === "em-curso" ? ' em-curso' : '') + '">' + esc(x.rotulo)
+            + (x.incluidaEm ? ' <span class="meta">incluída em ' + esc(x.incluidaEm.toLowerCase()) + '</span>' : '') + '</span>'
+            + (x.valor ? '<span class="euros">' + esc((x.faturado && x.faturado !== x.valor ? x.faturado + " de " : "") + x.valor) + '</span>' : '')
+            + '<span class="t">' + x.feita + '</span>'
+            + (x.faturada ? '<span class="f">' + x.faturada + '</span>' : '')
+            + '</li>').join("") + '</ul></div>' : '')
+
     /* A próxima ação é a pergunta do dia — «o que é que isto está à espera
        que aconteça» —, e está sempre à mão, na ficha acima. */
     + (c2 ? '' : '<div class="cartao"><b>Próxima ação</b>'
@@ -158,7 +168,8 @@ export function render(modelo){
         var mais = modelo.semFinanceiro ? "" : (linhaDinheiro("Recebido", f.received, f.fees === 0)
             + linhaDinheiro("Por receber", f.toReceive, f.fees === 0)
             + (typeof f.expenses === "number"
-                ? linhaDinheiro("Despesas", f.expenses) : ""));
+                ? linhaDinheiro("Despesas", f.expenses) : "")
+            + (f.prize ? linhaDinheiro("Prémio do concurso, à parte", f.prize) : ""));
         var linhas = (modelo.semFinanceiro ? ""
           : (c2 && c2.honorarios ? '<tr><td>Honorários</td><td>' + c2.honorarios + '</td></tr>'
                                  : linhaDinheiro("Honorários", f.fees))

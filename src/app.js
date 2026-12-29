@@ -530,7 +530,7 @@ async function escolher(alvo, campo, valor, sel){
   try{
     if(campo === "tarefa") return await mudarPrazoDaTarefa(alvo, valor);
     if(campo === "novaTarefa") return await novaTarefa(alvo, valor);
-    if(campo === "honorarios" && !estado.financeiro) return;
+    if((campo === "honorarios" || /^faturada:/.test(campo)) && !estado.financeiro) return;
     const i = estado.projetos.findIndex(x => x.id === alvo);
     if(i < 0) return;
     const p = estado.projetos[i], agora = new Date().toISOString();
@@ -542,7 +542,8 @@ async function escolher(alvo, campo, valor, sel){
     estado.projetos = estado.projetos.map(x => x.id === alvo ? novo : x);
     pintar();
     await store.put("projects", novo);
-    if(campo === "honorarios") await mandarHonorarios(p, m.campos.honorarios);
+    if(campo === "honorarios") await mandarHonorarios(p, "project.fees", {valor:m.campos.honorarios});
+    else if(m.campos.faturadas) await mandarHonorarios(p, "project.billed", {faturadas:m.campos.faturadas});
     else await mandarAoProjeto("project.edit", p, null, {campos:m.campos});
     pintar();
   }catch(e){ estado.erro = e.message || String(e); pintar(); }
@@ -574,15 +575,15 @@ async function mandarAoProjeto(tipo, p, valor, extra){
   await actualizarPendentes();
 }
 
-/* Os honorários não vão pela List «Commands», que a empresa toda lê: vão
+/* Os honorários e as fases faturadas não vão pela List «Commands», que a empresa toda lê: vão
    pela do dinheiro, que só abre a quem o pode ver. O Mac lê-os de lá. */
-async function mandarHonorarios(p, valor){
+async function mandarHonorarios(p, tipo, oque){
   const id = uuid();
-  await sync.mutate({type:"project.fees", entity:"ProjectFinance", id, projectId:p.id,
+  await sync.mutate({type:tipo, entity:"ProjectFinance", id, projectId:p.id,
     payload:{Title:"pedido", EntityId:id, UpdatedAt:new Date().toISOString(),
-             Payload:JSON.stringify({id, pedido:{tipo:"project.fees", status:"pending", projectId:p.id,
-               folderRef:p.folderRef, brand:p.brand || null, valor,
-               quem:(estado.utilizador || {}).upn || null, quando:new Date().toISOString()}})}});
+             Payload:JSON.stringify({id, pedido:Object.assign({tipo, status:"pending", projectId:p.id,
+               folderRef:p.folderRef, brand:p.brand || null,
+               quem:(estado.utilizador || {}).upn || null, quando:new Date().toISOString()}, oque)})}});
   await actualizarPendentes();
 }
 

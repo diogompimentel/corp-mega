@@ -312,8 +312,11 @@ function financeiro(f, saude){
      isto, qualquer projeto que refature deslocações acusava «faturado mais do
      que os honorários» para sempre. No Monte Só eram 276,13 EUR de cada lado,
      que são exactamente as visitas. Dito pelo Diogo a 2026-09-08. */
+  /* E o prémio do concurso, quando alguém disse que é à parte do contrato
+     («custos.premioAParte»): no Cabeço da Bola são 7.000 € (Diogo,
+     2026-12-29). Por projeto e nunca por regra: noutros entra no acordado. */
   var honorariosFaturados = (invoiced === null) ? null
-    : cent(invoiced - (expenses || 0));
+    : cent(invoiced - (expenses || 0) - (num(f.prize) || 0));
 
   var faturavel = NUC.baseFaturavel({fees:fees, contract:contract});
 
@@ -495,6 +498,10 @@ NUC.projetoCanonico = function(input){
        desde o início da fase escrito no processo. Calculado, e diz de onde
        (2026-12-23, aditivo — quem não o conhece não o lê). */
     delivery: entrega(input.delivery),
+    /* As fases da proposta e se cada uma está concluída (2026-12-29,
+       aditivo). Sem dinheiro: o que se faturou de cada uma vive em
+       «finance.phases», que não chega a quem não o pode ver. */
+    phases: Array.isArray(input.phases) ? input.phases : null,
     progress: num(input.progress),
     finance: financeiro(input.finance, saude),
     health: saude,
@@ -1332,8 +1339,11 @@ NUC.esperaSemRepetir = function(razao, titulo){
    já não é espera, é altura de insistir. Um suspenso não conta — parou por
    decisão —, e o que é da casa tem o seu lugar em «Para fazer». */
 NUC.DIAS_PARADO = 60;
+/* Uma obra a correr demora meses: esperar pelo fim dela não é estar parado
+   (Diogo, 2026-12-24). */
+var ESPERA_DE_OBRA = /\b(conclus[aã]o|fim|final) d[ae]s? obras?\b/i;
 NUC.itemParado = function(i){
-  return !!(i && i.group === "espera" && typeof i.waitingDays === "number" && i.waitingDays >= NUC.DIAS_PARADO);
+  return !!(i && !ESPERA_DE_OBRA.test(String(i.title || "")) && i.group === "espera" && typeof i.waitingDays === "number" && i.waitingDays >= NUC.DIAS_PARADO);
 };
 
 /* Um estado operacional só entra quando há alguma coisa por fazer com ele.
@@ -1423,7 +1433,7 @@ NUC.itensDeHoje = function(dados){
     if(!concluido && parcela && parcela.valor > 0 && p.operationalState !== "Suspenso"){
       fila.push(item({id:"faturar-fase:" + p.id, type:"billing", projectId:p.id,
         clientId:p.clientId || null, projectRef:p.folderRef || null,
-        title:"Faturar " + String(parcela.rotulo).toLowerCase() + ": " + euros(parcela.valor),
+        title:"Faturar " + (/^[A-Z]{2}/.test(String(parcela.rotulo)) ? parcela.rotulo : String(parcela.rotulo).toLowerCase()) + ": " + euros(parcela.valor),
         reason:"fase terminada" + (parcela.padrao ? " · valor pelo padrão da casa" : ""),
         amount:parcela.valor, brand:p.brand || null, dueAt:null, action:"faturar"}));
     }
@@ -1517,6 +1527,10 @@ NUC.itensDeHoje = function(dados){
   projetos.forEach(function(p){
     if(!p || !ESPERA[p.operationalState]) return;
     var espera = (typeof p.waitingDays === "number") ? p.waitingDays : null;
+    /* O estado tem data marcada para a frente: o Príncipe Real só começa em
+       janeiro, e até lá não há nada a fazer com ele (Diogo, 2026-12-24). */
+    var comeca = dia(p.waitingSince), falta = comeca ? dias(agora, comeca) : null;
+    if(falta !== null && falta > 0) return;
     /* Uma próxima ação da casa que é o nome de uma fase ou de um estado —
        «Submissão» — não é uma ação: conta como por escrever, e diz-se o que
        lá está. Nos projetos à espera de terceiros fica como veio: diz de que
@@ -2152,40 +2166,128 @@ NUC.honorariosPorFase = function(proj){
           avisoValores: total !== null && quantosValores && Math.abs(cent(somaValores) - cent(total)) >= 0.01
             ? ("os honorários por fase somam " + cent(somaValores) + " €, não " + cent(total) + " €") : null};
 };
+/* ---------- as fases da proposta, para se verem e mudarem ----------------
+   «Era importante ter nos projetos algo interativo de acordo com as fases
+   das propostas: o que já foi faturado ou não, concluído ou não» (Diogo,
+   2026-12-29). Duas perguntas por fase, e as duas respondem-se sozinhas:
+
+     concluída   pela fase em que o projeto está;
+     faturada    pelo que o Moloni faturou, abatido às fases pela ordem.
+
+   Quem sabe melhor carrega, e o que carregou manda: fica escrito no processo
+   em «procedimento.feita-<fase>» e «custos.faturada-<fase>», um registo por
+   fase, com autor e data. Aditivo: um processo sem eles lê-se como antes. */
+function marcaDaFase(proj, caminho, id){
+  var r = (proj && typeof NUC.ler === "function") ? NUC.ler(proj, caminho + id) : null;
+  return (r && typeof r.valor === "boolean") ? r : null;
+}
+function feitaAMao(proj, id){ return marcaDaFase(proj, "procedimento.feita-", id); }
+function faturadaAMao(proj, id){ return marcaDaFase(proj, "custos.faturada-", id); }
+/* «feitas» e «faturadas»: {fase: sim ou não}. Nulo devolve a fase à conta. */
+NUC.marcarFases = function(proj, c, opts){
+  opts = opts || {};
+  var l = NUC.linhaDoProjeto(proj).linha, mexeu = false, mau = null;
+  [["feitas", "procedimento.feita-"], ["faturadas", "custos.faturada-"]].forEach(function(par){
+    var quais = (c && c[par[0]]) || {};
+    Object.keys(quais).forEach(function(id){
+      var v = quais[id];
+      if(!NUC.fasesDaLinha(l).some(function(f){ return f.id === id; })){ mau = {ok:false, razao:"fase-desconhecida"}; return; }
+      if(v !== null && typeof v !== "boolean"){ mau = {ok:false, razao:"marca-invalida"}; return; }
+      var r = marcaDaFase(proj, par[1], id);
+      if((r ? r.valor : null) === v) return;
+      NUC.definir(proj, par[1] + id, v, {fonte:opts.porque || "marcado à mão", estado:"manual",
+        autor:opts.por, data:opts.dia || hoje(), em:new Date().toISOString()});
+      mexeu = true;
+    });
+  });
+  return mau || {ok:true, mexeu:mexeu};
+};
+/* a parte de cada fase no que se fatura, ou nulo quando não fecham em 1 */
+function partesDasFases(proj){
+  var d = NUC.honorariosPorFase(proj);
+  var partes = d.linhas.map(function(x){
+    if(x.incluidaEm) return 0;
+    if(x.origem === "escrito" && d.total) return x.valor / d.total;
+    return (typeof x.percentagem === "number") ? x.percentagem / 100 : null;
+  });
+  if(partes.some(function(x){ return x === null; })) return null;
+  return Math.abs(partes.reduce(function(a, b){ return a + b; }, 0) - 1) > 0.001 ? null : partes;
+}
+function ePadrao(proj, linha, i){
+  return linha.origem !== "escrito"
+    && /padrão/.test(String((NUC.fasesDoProjeto(proj)[i] || {}).origemPercentagem || ""));
+}
+/* «fin» é o dinheiro canónico; «opts.fase» a fase em que o projeto está.
+   O trabalho e o dinheiro saem separados: há quem veja um e não o outro. */
+NUC.fasesDoTrabalho = function(proj, fin, opts){
+  opts = opts || {}; fin = fin || {};
+  var l = proj ? NUC.linhaDoProjeto(proj).linha : null;
+  if(l !== "corp") return null;
+  var linhas = NUC.honorariosPorFase(proj).linhas, partes = partesDasFases(proj);
+  var ids = linhas.map(function(x){ return x.fase; });
+  var iAtual = ids.indexOf(idFaseLegivel(l, opts.fase));
+  if(iAtual < 0) return null;
+  var visitadas = NUC.cronologiaDeFases(proj).map(function(x){ return x.fase; });
+  var base = (typeof NUC.baseFaturavel === "function") ? NUC.baseFaturavel({fees:fin.fees, contract:fin.contract}) : fin.fees;
+  var comDinheiro = !!partes && base > 0;
+  var resto = typeof fin.invoicedFees === "number" ? fin.invoicedFees : 0;
+  var trabalho = [], dinheiro = [];
+  linhas.forEach(function(x, i){
+    var temParte = partes ? partes[i] > 0 : !(NUC.fasesDaLinha(l)[i] || {}).opcional;
+    /* Só as fases da proposta: uma obra sem licenciamento não o mostra. */
+    if(!temParte && !x.incluidaEm && i !== iAtual && visitadas.indexOf(x.fase) < 0) return;
+    var m = feitaAMao(proj, x.fase);
+    var feita = m ? m.valor : (i < iAtual || (i === iAtual && opts.concluido === true));
+    trabalho.push({id:x.fase, label:x.rotulo, includedIn:x.incluidaEm ? NUC.rotuloDaFase(l, x.incluidaEm) : null,
+                   work:feita ? "feita" : (i === iAtual ? "em-curso" : "por-fazer"), manual:!!m});
+    if(!comDinheiro || !(partes[i] > 0)) return;
+    var valor = cent(partes[i] * base), pago = cent(Math.max(0, Math.min(valor, resto)));
+    resto = cent(resto - pago);
+    var f = faturadaAMao(proj, x.fase);
+    dinheiro.push({id:x.fase, value:valor, invoiced:pago,
+                   billed:f ? (f.valor ? "sim" : "nao") : (pago >= valor - 1 ? "sim" : (pago >= 1 ? "parte" : "nao")),
+                   manual:!!f, house:ePadrao(proj, x, i)});
+  });
+  return {trabalho:trabalho, dinheiro:comDinheiro ? dinheiro : null};
+};
+
 /* ---------- a parcela da fase que acabou ---------------------------------
    Ao passar à fase seguinte, a que terminou fica por faturar (Diogo,
    2026-12-23). «fin» é o dinheiro canónico: a parte da fase aplica-se ao que
    se fatura — o contrato, quando é maior do que a quota da casa — e nunca se
    pede mais do que falta. O que já se faturou abate às fases pela ordem.
 
-   Só com uma mudança de fase escrita: sem ela não se sabe que a anterior
-   acabou. A repartição pelo padrão da casa é um valor de partida e diz-se;
-   com ela, uma fatura saída depois de a fase acabar é a dessa fase — o
-   contrato do Edifício Norte paga 25 % pelo licenciamento, não os 30 % do
-   padrão, e pedia-se uma diferença que não existe. */
+   Uma fase acaba de duas maneiras: a mudança para a seguinte está escrita,
+   ou alguém a marcou concluída. Sem nenhuma das duas não se sabe que acabou.
+   A que se marcou faturada deixa de se pedir.
+
+   A repartição pelo padrão da casa é um valor de partida e diz-se; com ela,
+   uma fatura saída depois de a fase acabar é a dessa fase — o contrato do
+   Edifício Norte paga 25 % pelo licenciamento, não os 30 % do padrão, e
+   pedia-se uma diferença que não existe. */
 NUC.parcelaDaFaseTerminada = function(proj, fin, ultimaFatura){
   fin = fin || {};
   var base = (typeof NUC.baseFaturavel === "function") ? NUC.baseFaturavel({fees:fin.fees, contract:fin.contract}) : fin.fees;
-  if(!proj || !(base > 0) || !(fin.toInvoice > 0) || typeof fin.invoicedFees !== "number") return null;
+  if(!proj || !(base > 0) || !(fin.toInvoice > 0)) return null;
   var s = NUC.serieDaFaseAtual(proj), l = NUC.linhaDoProjeto(proj).linha;
-  if(!s.fase || !s.anterior || l !== "corp") return null;
-  var linhas = NUC.honorariosPorFase(proj).linhas, total = NUC.honorariosPorFase(proj).total;
+  if(!s.fase || l !== "corp") return null;
+  var linhas = NUC.honorariosPorFase(proj).linhas;
   var ids = linhas.map(function(x){ return x.fase; });
-  var acabou = ids.indexOf(idFaseLegivel(l, s.anterior.fase)), agora = ids.indexOf(s.fase);
-  if(acabou < 0 || agora <= acabou) return null;
-  var partes = linhas.map(function(x){
-    if(x.incluidaEm) return 0;
-    if(x.origem === "escrito" && total) return x.valor / total;
-    return (typeof x.percentagem === "number") ? x.percentagem / 100 : null;
-  });
-  if(partes.some(function(x){ return x === null; })) return null;
-  if(Math.abs(partes.reduce(function(a, b){ return a + b; }, 0) - 1) > 0.001) return null;
+  var agora = ids.indexOf(s.fase), marca = feitaAMao(proj, s.fase), acabou, terminou;
+  if(marca && marca.valor){ acabou = agora; terminou = dia(marca.data) || dia(marca.em); }
+  else if(s.anterior){ acabou = ids.indexOf(idFaseLegivel(l, s.anterior.fase)); terminou = dia(s.registos[0].desde); }
+  else return null;
+  if(acabou < 0 || agora < acabou || (agora === acabou && !(marca && marca.valor))) return null;
+  /* Sem fatura nenhuma lida, só se pede o que alguém disse que acabou. */
+  if(typeof fin.invoicedFees !== "number" && agora !== acabou) return null;
+  var feita = feitaAMao(proj, ids[acabou]), faturada = faturadaAMao(proj, ids[acabou]);
+  if((feita && !feita.valor) || (faturada && faturada.valor)) return null;
+  var partes = partesDasFases(proj);
+  if(!partes) return null;
   var ate = partes.slice(0, acabou + 1).reduce(function(a, b){ return a + b; }, 0);
-  var valor = cent(Math.min(partes[acabou] * base, ate * base - fin.invoicedFees, fin.toInvoice));
+  var valor = cent(Math.min(partes[acabou] * base, ate * base - (fin.invoicedFees || 0), fin.toInvoice));
   if(!(valor >= 1)) return null;
-  var terminou = dia(s.registos[0].desde);
-  var padrao = linhas[acabou].origem !== "escrito"
-    && /padrão/.test(String((NUC.fasesDoProjeto(proj)[acabou] || {}).origemPercentagem || ""));
+  var padrao = ePadrao(proj, linhas[acabou], acabou);
   if(padrao && dia(ultimaFatura) && dia(ultimaFatura) >= terminou) return null;
   return {fase:ids[acabou], rotulo:linhas[acabou].rotulo, valor:valor, terminou:terminou, padrao:padrao};
 };
@@ -2878,7 +2980,9 @@ function hojeDe(agora){
 function somar(iso, dias){ return new Date(Date.parse(iso + "T12:00:00Z") + dias * 86400000).toISOString().slice(0, 10); }
 function curto(iso, hoje){
   var m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return (+m[3]) + " " + MESES[+m[2] - 1] + (m[1] !== hoje.slice(0, 4) ? " " + m[1] : "");
+  /* o ano só se escreve quando faz falta: em dezembro, «10 fev» é o próximo */
+  var longe = Date.parse(iso) - Date.parse(hoje) > 183 * 86400000;
+  return (+m[3]) + " " + MESES[+m[2] - 1] + (m[1] !== hoje.slice(0, 4) && (iso < hoje || longe) ? " " + m[1] : "");
 }
 function semanas(n){ return n + (n === 1 ? " semana" : " semanas"); }
 function maiuscula(t){ t = String(t || ""); return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -2894,6 +2998,39 @@ function caixa(alvo, campo, rotulo, corpo, livre, valorLivre, classe){
     + ' aria-label="' + esc(rotulo) + '">' + corpo + '</select>';
 }
 function grupo(rotulo, corpo){ return corpo ? '<optgroup label="' + esc(rotulo) + '">' + corpo + '</optgroup>' : ""; }
+
+/* Uma pergunta de sim ou não é um visto: um clique e está gravado (Diogo,
+   2026-12-29). A palavra ao lado diz o que o visto quer dizer agora. */
+function visto(alvo, campo, rotulo, sim, palavra, classe){
+  return '<label class="ed-visto' + (classe ? " " + classe : "") + '"><input type="checkbox" data-ed="' + esc(campo)
+    + '" data-ed-alvo="' + esc(alvo) + '" aria-label="' + esc(rotulo) + '"' + (sim ? " checked" : "") + '><span>'
+    + esc(palavra || "") + '</span></label>';
+}
+var TRABALHO = {"feita":"concluída", "em-curso":"em curso", "por-fazer":"por fazer"};
+/* As fases da proposta, uma por linha. O dinheiro só vem de quem confirmou
+   que a pessoa o pode ver, como nos honorários. */
+function fasesEditaveis(p, comDinheiro){
+  var eur_ = {};
+  if(comDinheiro) (((p.finance || {}).phases) || []).forEach(function(x){ eur_[x.id] = x; });
+  return (Array.isArray(p.phases) ? p.phases : []).map(function(f){
+    var d = eur_[f.id] || null, meio = d && d.billed === "parte";
+    return {id:f.id, rotulo:f.label, work:f.work, incluidaEm:f.includedIn || null,
+      feita:visto(p.id, "feita:" + f.id, f.label + ": concluída", f.work === "feita", TRABALHO[f.work], "ed-t-" + f.work),
+      faturada:d ? visto(p.id, "faturada:" + f.id, f.label + ": faturada", d.billed === "sim",
+        d.billed === "sim" ? "faturada" : (meio ? (Math.abs(d.invoiced / d.value - 0.5) < 0.01 ? "metade" : "em parte") : "por faturar"),
+        "ed-f-" + d.billed) : "",
+      valor:d ? eur(d.value) : "", faturado:d && d.invoiced ? eur(d.invoiced) : "",
+      /* dito à mão, e o Moloni ainda não o mostra */
+      semFatura:!!(d && d.billed === "sim" && d.invoiced < d.value - 1), padrao:!!(d && d.house)};
+  });
+}
+NUC.vistoDaFaturada = function(p){
+  var x = p && p.id && p.folderRef && (p.finance || {}).phaseDue;
+  return x && x.fase ? visto(p.id, "faturada:" + x.fase, x.rotulo + ": faturada", false, "já faturei") : "";
+};
+NUC.vistoDaTarefa = function(t){
+  return t && t.id ? visto(t.id, "tarefaFeita", "Feita: " + (t.title || t.titulo || "tarefa"), false, "") : "";
+};
 
 /* uma data que já passou — início de fase, desde quando se espera */
 function caixaDeInicio(alvo, campo, rotulo, atual, hoje, prefixo){
@@ -3008,6 +3145,7 @@ NUC.controlosDoProjeto = function(p, agora, opts){
   var temEstado = estados.indexOf(p.operationalState) >= 0;
   return {
     honorarios:(opts && opts.dinheiro) ? caixaDosHonorarios(p) : "",
+    fases:fasesEditaveis(p, !!(opts && opts.dinheiro)),
     novaTarefa:NUC.controloDaNovaTarefa(p),
     verbo:caixa(p.id, "verbo", "O que é preciso fazer",
       (a.verbo ? "" : opcao("", "ação?", "")) + NUC.VERBOS_DA_ACAO.map(function(v){ return opcao(v, v, a.verbo); }).join(""),
@@ -3061,6 +3199,12 @@ NUC.mudancaEditavel = function(p, campo, valor, agora, verboNoEcra){
     var euros = NUC.lerEuros(v);
     return euros === null ? {erro:"Não percebi o valor. Escreva-o assim: 9.250 ou 9.250,50."} : {campos:{honorarios:euros}};
   }
+  /* os vistos das fases: «feita:pip», «faturada:pip» */
+  var m = String(campo).match(/^(feita|faturada):([a-z-]+)$/);
+  if(m){
+    var marca = {}; marca[m[2]] = (v === "sim");
+    return {campos:m[1] === "feita" ? {feitas:marca} : {faturadas:marca}};
+  }
   if(campo === "fase") return v ? {campos:{fase:v}} : {espera:true};
   if(campo === "estado") return v ? {campos:{estado:v}} : {espera:true};
   if(campo === "inicio" || campo === "estadoDesde"){
@@ -3083,8 +3227,13 @@ NUC.editarProjeto = function(proj, c, opts){
     else if(r.mexeu !== false) mexeu = true;
   }
   var fase = c.fase ? String(c.fase) : null, agora = NUC.faseAtual(proj).fase;
-  if(fase && fase !== agora)
+  if(fase && fase !== agora){
     passar(NUC.definirFase(proj, fase, {desde:c.inicio || hoje, por:opts.por, porque:opts.porque}));
+    /* Entrar numa fase é dizer que ela não está concluída: o visto antigo
+       dela deixa de valer, e volta a mandar a fase em que o projeto está. */
+    var reabrir = {}; reabrir[fase] = null;
+    if(!mau) passar(NUC.marcarFases(proj, {feitas:reabrir}, {por:opts.por, porque:opts.porque, dia:hoje}));
+  }
   else if(c.inicio && !NUC.serieDaFaseAtual(proj).fase)
     passar(NUC.definirFase(proj, fase || agora, {desde:c.inicio, por:opts.por, porque:opts.porque}));
   if(!mau && (c.inicio || c.semanas !== undefined))
@@ -3098,6 +3247,8 @@ NUC.editarProjeto = function(proj, c, opts){
   }
   if(!mau && c.proximaAcao)
     passar(NUC.definirEstadoOperacional(proj, {proximaAcao:String(c.proximaAcao), porque:opts.porque}, {por:opts.por, desde:hoje}));
+  if(!mau && (c.feitas || c.faturadas))
+    passar(NUC.marcarFases(proj, c, {por:opts.por, porque:opts.porque, dia:hoje}));
   if(!mau && c.honorarios !== undefined) passar(escreverHonorarios(proj, c.honorarios));
   return mau || {ok:true, mexeu:mexeu};
 };
@@ -3113,6 +3264,25 @@ function escreverHonorarios(proj, valor){
 
 /* O mesmo no projeto canónico: o telemóvel mostra já o que se escolheu,
    antes de o Mac o escrever no processo. */
+function marcarNoCanonico(r, p, c, hoje){
+  var fin = Object.assign({}, p.finance || {}), feitas = c.feitas || {}, faturadas = c.faturadas || {};
+  if(Array.isArray(p.phases)) r.phases = p.phases.map(function(x){
+    return typeof feitas[x.id] !== "boolean" ? x : Object.assign({}, x, {manual:true,
+      work:feitas[x.id] ? "feita" : (x.id === p.phase ? "em-curso" : "por-fazer")});
+  });
+  if(Array.isArray(fin.phases)) fin.phases = fin.phases.map(function(x){
+    return typeof faturadas[x.id] !== "boolean" ? x
+      : Object.assign({}, x, {billed:faturadas[x.id] ? "sim" : "nao", manual:true});
+  });
+  var due = fin.phaseDue;
+  if(due && (faturadas[due.fase] === true || feitas[due.fase] === false)) delete fin.phaseDue;
+  /* a fase em curso que se deu por concluída fica logo por faturar */
+  var x = (fin.phases || []).filter(function(y){ return y.id === p.phase; })[0];
+  if(feitas[p.phase] === true && x && x.billed !== "sim" && x.value - x.invoiced >= 1)
+    fin.phaseDue = {fase:x.id, rotulo:NUC.rotuloDaFase("corp", x.id), valor:Math.round((x.value - x.invoiced) * 100) / 100,
+                    terminou:hoje, padrao:!!x.house};
+  r.finance = fin;
+}
 NUC.editarCanonico = function(p, c, agora){
   var hoje = hojeDe(agora), r = Object.assign({}, p), d = Object.assign({}, p.delivery || {});
   if(c.proximaAcao) r.nextAction = c.proximaAcao;
@@ -3126,7 +3296,13 @@ NUC.editarCanonico = function(p, c, agora){
   if(c.fase && c.fase !== p.phase){
     r.phase = c.fase; r.phaseLabel = null; r.phaseStep = null;
     d = {fase:c.fase, desde:c.inicio || hoje};
+    var passou = false;
+    if(Array.isArray(p.phases)) r.phases = p.phases.map(function(x){
+      if(x.id === c.fase){ passou = true; return Object.assign({}, x, {work:"em-curso", manual:false}); }
+      return x.manual ? x : Object.assign({}, x, {work:passou ? "por-fazer" : "feita"});
+    });
   }
+  if(c.feitas || c.faturadas) marcarNoCanonico(r, p, c, hoje);
   if(c.inicio){ d.desde = c.inicio; d.fase = r.phase; }
   if(c.honorarios !== undefined){
     /* a quota escrita à mão faz cair o contrato do catálogo, e é honorário inteiro */
@@ -3179,7 +3355,7 @@ function escreverNoSitio(sel, tipo, inicial, voltarA, rotulo, aoGravar){
 }
 NUC.ligarEditaveis = function(raiz, aoEscolher){
   if(!raiz || typeof raiz.querySelectorAll !== "function") return;
-  [].forEach.call(raiz.querySelectorAll("select[data-ed]"), function(sel){
+  [].forEach.call(raiz.querySelectorAll("select[data-ed],input[data-ed]"), function(sel){
     /* Uma página pode juntar pedaços de vários módulos, e cada um liga o
        que é seu: a mesma caixa ligada duas vezes gravava duas vezes. */
     if(sel.__edLigado) return;
@@ -3188,7 +3364,9 @@ NUC.ligarEditaveis = function(raiz, aoEscolher){
     var rotulo = sel.getAttribute("aria-label");
     /* a linha à volta também se clica, e abria o projeto */
     ["click", "keydown"].forEach(function(ev){ sel.addEventListener(ev, function(e){ e.stopPropagation(); }); });
+    if(sel.type === "checkbox" && sel.parentNode) sel.parentNode.addEventListener("click", function(e){ e.stopPropagation(); });
     sel.addEventListener("change", function(){
+      if(sel.type === "checkbox"){ aoEscolher(alvo, campo, sel.checked ? "sim" : "nao", sel); return; }
       if(campo === "tarefaEm"){
         var em = sel.value;
         if(em) escreverNoSitio(sel, "text", "", "", "Nova tarefa em " + sel.options[sel.selectedIndex].text,

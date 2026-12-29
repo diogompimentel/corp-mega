@@ -29,7 +29,8 @@ export function podeVerFinanceiro(utilizador){
    faturação. O €/h sai, porque esse já é uma leitura financeira. */
 const CAMPOS_DE_DINHEIRO = ["fees", "produced", "invoiced", "expenses", "invoicedFees",
                             "successFee", "contract", "toInvoice",
-                            "received", "toReceive", "overReceived", "eurPerHour"];
+                            "received", "toReceive", "overReceived", "eurPerHour",
+                            "phases", "phaseDue", "prize"];
 
 export function semDinheiro(projeto){
   if(!projeto) return projeto;
