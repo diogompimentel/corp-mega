@@ -165,11 +165,47 @@ function blocoDoIVA(lista){
         + '</details>').join("") + '</div>';
 }
 
+function porFaturarEm(projetos, titulo, soValor){
+  const devedores = projetos
+    .filter(p => typeof (p.finance || {}).toInvoice === "number" && p.finance.toInvoice > 0)
+    .sort((a, b) => b.finance.toInvoice - a.finance.toInvoice)
+    .slice(0, 12);
+  return !devedores.length ? "" : '<h2>' + titulo + '</h2>'
+    + (soValor && devedores.length > 1 ? '<p class="iva-topo"><b>' + esc(euros(somar(projetos, "toInvoice").total)) + '</b></p>' : '')
+    + '<ul class="lista">'
+    + devedores.map(p =>
+        '<li><button type="button" class="linha com-num" data-acao="abrir-projeto"'
+        + ' data-projeto="' + esc(p.id) + '">'
+        + celulaDoNumero(numerar(p.folderRef).n)
+        + '<span class="titulo">' + esc(numerar(p.name || p.folderRef).nome) + '</span>'
+        + '<span class="meta val">' + esc(euros(p.finance.toInvoice)) + (soValor ? '' : ' por faturar') + '</span>'
+        + '</button></li>').join("") + '</ul>';
+}
+
+/* Na OPERE interessa o peso dela no volume de negócios e o que falta
+   faturar; IVA, gastos e trimestres são da casa e estão na CO.RP (Diogo,
+   2026-12-29). */
+const pct = n => n === null ? "–" : n.toLocaleString("pt-PT", {minimumFractionDigits:1, maximumFractionDigits:1}) + "%";
+function daOpere(modelo, projetos){
+  const p = modelo.peso || {anos:[]}, este = p.anos[0];
+  const linha = (nome, x, classe) => '<div class="fat-linha peso-linha' + (classe || "") + '"><span class="fat-nome">' + esc(nome)
+    + '</span><span class="fat-v">' + esc(euros(x.opere)) + '</span><span class="fat-v peso-corp">' + esc(euros(x.corp))
+    + '</span><span class="fat-v">' + esc(pct(x.peso)) + '</span></div>';
+  return '<h1>Financeiro</h1>' + idadeDaFonte((modelo.frescura || {}).finance)
+    + (!este ? "" : '<h2>Carteira</h2><p class="iva-topo"><b>' + esc(pct(este.peso)) + '</b> do volume de negócios em ' + este.ano + '</p>'
+      + '<div class="cartao faturacao"><div class="fat-linha peso-linha fat-cab"><span>Sem IVA</span><span class="fat-v">OPERE</span>'
+      + '<span class="fat-v">CO.RP</span><span class="fat-v">Peso</span></div>'
+      + p.anos.map(x => linha(String(x.ano), x)).join("") + (p.anos.length > 1 ? linha("Total", p.tudo, " peso-total") : "") + '</div>')
+    + (porFaturarEm(projetos, "Por faturar", true) || '<h2>Por faturar</h2><p class="sub">Nada por faturar.</p>');
+}
+
 export function render(modelo){
   modelo = modelo || {};
   const projetos = modelo.projetos || [];
   if(!projetos.length)
     return '<h1>Financeiro</h1>' + vazio("Sem carteira carregada.", "Sincronize no Login.");
+
+  if(modelo.marca === "opere") return daOpere(modelo, projetos);
 
   /* «fees» são os honorários acordados, e é assim que o Atelier lhes
      chama. Aqui chamavam-se «Contratado» — o mesmo número, 907.893 €, com
@@ -187,11 +223,6 @@ export function render(modelo){
   const linha = (rotulo, r) =>
     '<tr><td>' + esc(rotulo) + '</td><td>' + dinheiro(r.total) + '</td></tr>';
 
-  const devedores = projetos
-    .filter(p => typeof (p.finance || {}).toInvoice === "number" && p.finance.toInvoice > 0)
-    .sort((a, b) => b.finance.toInvoice - a.finance.toInvoice)
-    .slice(0, 12);
-
   /* A data antes dos números, não depois: quem abre este ecrã decide com
      eles, e 924.257 € sem data lê-se como o dinheiro de hoje. */
   return '<h1>Financeiro</h1>'
@@ -206,14 +237,5 @@ export function render(modelo){
     + linha("Por faturar", porFaturar)
     + linha("Por receber", porReceber)
     + '</tbody></table></div>'
-    + (devedores.length
-        ? '<h2>Por faturar, projeto a projeto</h2><ul class="lista">'
-          + devedores.map(p =>
-              '<li><button type="button" class="linha com-num" data-acao="abrir-projeto"'
-              + ' data-projeto="' + esc(p.id) + '">'
-              + celulaDoNumero(numerar(p.folderRef).n)
-              + '<span class="titulo">' + esc(numerar(p.name || p.folderRef).nome) + '</span>'
-              + '<span class="meta val">' + esc(euros(p.finance.toInvoice)) + ' por faturar</span>'
-              + '</button></li>').join("") + '</ul>'
-        : '');
+    + porFaturarEm(projetos, "Por faturar, projeto a projeto");
 }

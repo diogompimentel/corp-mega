@@ -6,7 +6,7 @@
 import {criarRouter} from "./router.js";
 import {criarStore} from "./store.js";
 import {criarSync, criarBootstrap, uuid, eAtualizacao, horasParada} from "./sync.js";
-import {porMarca} from "./marca.js";
+import {porMarca, comEscolhaDeMarca} from "./marca.js";
 import {criarGraph, comRepeticao} from "./graph.js";
 import {criarDataHub, descobrirSite, carregarCarteira, LISTAS_NECESSARIAS} from "./datahub.js";
 import {construir, procurar} from "./search.js";
@@ -139,6 +139,13 @@ function prazoDaTarefa(t){
   const p = t && projetoPorId(t.projectId);
   return p && p.folderRef && window.NUC && window.NUC.controloDaTarefa ? window.NUC.controloDaTarefa(t) : "";
 }
+/* A faturação das duas marcas, que só o Financeiro da OPERE compara. */
+function pesoDaOpere(){
+  const docs = [];
+  ((estado.bruto || {}).billing || []).forEach(a => (a.documents || []).forEach(d =>
+    docs.push(Object.assign({}, d, {brand:d.brand || a.brand}))));
+  return window.NUC && window.NUC.pesoDaMarca ? window.NUC.pesoDaMarca(docs) : null;
+}
 /* Uma leitura que acaba enquanto alguém escolhe não lhe fecha a caixa: o
    ecrã espera que saia dela. Mudar de ecrã pinta sempre. */
 let ondePintei = null, pinturaAdiada = false;
@@ -206,12 +213,14 @@ function pintar(){
     html += verClientes(Object.assign({clientes:estado.clientes, consultas:estado.consultas,
                                        destaque:estado.clienteEmFoco}, comum));
   else if(r.nome === "colaboracoes")
-    html += verColaboracoes(Object.assign({colaboracoes:estado.colaboracoes,
-                                           premios:estado.premios, consultas:estado.consultas,
-                                           clientes:estado.clientes}, comum));
+    /* só existem na CO.RP: não dependem da marca escolhida nas outras páginas */
+    html += verColaboracoes((m => Object.assign({}, comum, {colaboracoes:m.colaboracoes,
+      premios:m.premios, consultas:m.consultas, clientes:m.clientes,
+      projetos:ordenarCarteira(filtrar(comRotulos(m.projetos), estado.financeiro))}))(porMarca(estado.bruto, "corp")));
   else if(r.nome === "financeiro"){
     html += estado.financeiro
-      ? verFinanceiro(Object.assign({faturacao:estado.faturacao || []}, comum))
+      ? verFinanceiro(Object.assign({faturacao:estado.faturacao || [], marca:estado.marca,
+          peso:pesoDaOpere()}, comum))
       : '<h1>Financeiro</h1><div class="vazio"><b>Esta área não está disponível '
         + 'para a sua conta.</b><span>Fale com o Diogo ou o João se precisar '
         + 'destes números.</span></div>';
@@ -239,7 +248,7 @@ function pintar(){
                        financeiro:estado.financeiro});
   }
 
-  palco().innerHTML = html;
+  palco().innerHTML = comEscolhaDeMarca(html, r.nome, estado.marca);
   marcarNavegacao(r.nome);
   ligarGestos();
   /* Os posts leem-se ao entrar nas Publicações: um botão «Ver os posts»
@@ -358,7 +367,7 @@ async function executar(acao, dados){
     if(acao === "sincronizar") return sincronizar();
     if(acao === "falhada-tentar") return tratarFalhada(dados.item, "tentar");
     if(acao === "falhada-descartar") return tratarFalhada(dados.item, "descartar");
-    if(acao === "trocar-marca") return trocarMarca();
+    if(acao === "ver-marca") return trocarMarca(dados.item);
     if(acao === "ler-posts") return lerPosts();
     if(acao === "post-novo") return abrirPost(null);
     if(acao === "post-no-dia") return abrirPost(null, dados.item);
@@ -589,14 +598,10 @@ async function mandarHonorarios(p, tipo, oque){
 }
 
 async function trocarMarca(para){
-  const nova = para || (estado.marca === "corp" ? "opere" : "corp");
+  const nova = para === "opere" ? "opere" : "corp";
   if(nova === estado.marca) return;
   estado.marca = nova;
-  const m = document.getElementById("marcaAtual");
-  if(m) m.textContent = estado.marca === "opere" ? "OPERE" : "CO.RP";
   document.documentElement.setAttribute("data-empresa", estado.marca);
-  document.querySelectorAll("[data-marca]").forEach(b =>
-    b.setAttribute("aria-pressed", b.getAttribute("data-marca") === estado.marca ? "true" : "false"));
   /* os posts são por marca: os da outra não ficam no ecrã */
   estado.posts = null; estado.postAberto = null;
   estado.postEditando = null; estado.postsMensagem = null;
@@ -1196,10 +1201,6 @@ async function arrancar(){
     if(ev.key === "Escape" && document.body.classList.contains("menu-aberto")){ menu(false); if(botaoDoMenu) botaoDoMenu.focus(); }
   });
   window.addEventListener("hashchange", () => menu(false));
-  const marca = document.querySelector('[data-acao="trocar-marca"]');
-  if(marca) marca.addEventListener("click", () => trocarMarca());
-  document.querySelectorAll("[data-marca]").forEach(b =>
-    b.addEventListener("click", () => trocarMarca(b.getAttribute("data-marca"))));
 
   window.addEventListener("online", () => { sincronizar(); });
   window.addEventListener("offline", () => { estado.stale = true; pintar(); });

@@ -89,11 +89,12 @@ body{
 .lado-topo{padding:20px 22px 16px; border-bottom:1px solid var(--escuro-2);}
 .lado-marca{margin:0; color:#fff; font-family:"Simplon Mono",ui-monospace,monospace; font-size:.86rem;
   letter-spacing:.14em; white-space:nowrap;}
-.lado-empresas{display:flex; align-items:center; gap:8px; margin:8px 0 0 -2px; color:#7d786f; font-size:.88rem;}
-.lado-empresas i{font-style:normal;}
-.lado-empresas button{border:0; background:none; padding:4px 2px; font:inherit; letter-spacing:.05em; color:#8f8a81; cursor:pointer;}
-.lado-empresas button[aria-pressed="true"],.lado-empresas button:hover{color:#fff;}
-.lado-empresas button[aria-pressed="true"]{font-weight:700;}
+/* CO.RP ou OPERE, dentro de cada página */
+.marcas{display:flex; gap:26px; margin:2px 0 16px; border-bottom:1px solid var(--linha);}
+.marcas button{border:0; border-bottom:2px solid transparent; margin-bottom:-1px; background:none; padding:10px 1px 11px;
+  min-height:var(--tap-min); font:inherit; color:var(--muted); cursor:pointer;}
+.marcas button:hover{color:var(--tinta);}
+.marcas button[aria-pressed="true"]{color:var(--tinta); font-weight:600; border-bottom-color:var(--acento);}
 .lado-menu{padding:12px 12px 24px;}
 .lado-menu a{min-height:var(--tap-min);}
 .lado-menu div + div{margin-top:10px; padding-top:10px; border-top:1px solid var(--escuro-2);}
@@ -751,3 +752,9 @@ label.ed-visto{margin:0; font-size:.92rem; font-weight:400; letter-spacing:0; te
 .iva .fat-nome .meta{display:block; font-size:.8rem; color:var(--muted);}
 .fat-sub{padding-left:30px;}
 .iva .fat-ano>div.fat-linha{padding-left:30px;}
+
+/* o peso da OPERE no volume de negócios: as mesmas quatro colunas no telemóvel e no PC */
+.fat-linha.peso-linha{grid-template-columns:minmax(0,1fr) 88px 92px 60px; column-gap:8px;}
+@media (min-width:900px){.fat-linha.peso-linha{grid-template-columns:minmax(0,1fr) 120px 120px 90px;}}
+.peso-corp{color:var(--muted);}
+.peso-total{font-weight:600;}

@@ -227,6 +227,29 @@ var NUC = window.NUC || (window.NUC = {});
 
 NUC.VERSAO_MEGA = 1;
 
+/* O peso da OPERE no volume de negócios, por ano (Diogo, 2026-12-29): o que
+   cada marca faturou sem IVA. Uma anulada não conta e uma nota de crédito
+   já vem com sinal menos. Sem faturação positiva não há percentagem. */
+NUC.pesoDaMarca = function(documentos){
+  var anos = {}, tudo = {ano:null, opere:0, corp:0};
+  (documentos || []).forEach(function(d){
+    var ano = d && String(d.date || "").slice(0, 4), marca = d && d.brand;
+    if(!d || d.cancelled || typeof d.base !== "number" || !/^\d{4}$/.test(ano)) return;
+    if(marca !== "corp" && marca !== "opere") return;
+    var a = anos[ano] || (anos[ano] = {ano:Number(ano), opere:0, corp:0});
+    a[marca] += d.base; tudo[marca] += d.base;
+  });
+  function fechar(x){
+    x.opere = Math.round(x.opere * 100) / 100;
+    x.corp = Math.round(x.corp * 100) / 100;
+    x.total = Math.round((x.opere + x.corp) * 100) / 100;
+    x.peso = x.total > 0 ? Math.round(x.opere / x.total * 1000) / 10 : null;
+    return x;
+  }
+  return {anos:Object.keys(anos).sort().reverse().map(function(k){ return fechar(anos[k]); }),
+          tudo:fechar(tudo)};
+};
+
 var MARCAS = {corp:1, opere:1};
 
 function cent(v){ return Math.round(v * 100) / 100; }

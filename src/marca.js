@@ -27,3 +27,16 @@ export function porMarca(dados, marca){
     faturacao:so(dados.billing)
   };
 }
+
+/* A escolha entre as duas marcas está dentro de cada página, por baixo do
+   título, e o menu é um só (Diogo, 2026-12-29). As Colaborações só existem
+   na CO.RP, a ficha é de um projeto e a conta é de uma pessoa: não a têm. */
+const COM_ESCOLHA = ["hoje", "consultas", "projetos", "clientes", "financeiro",
+                     "publicacoes", "tarefas", "qualidade", "pesquisa"];
+export function comEscolhaDeMarca(html, rota, marca){
+  if(COM_ESCOLHA.indexOf(rota) < 0) return html;
+  const botao = (id, nome) => '<button type="button" data-acao="ver-marca" data-item="' + id
+    + '" aria-pressed="' + (marca === id) + '">' + nome + '</button>';
+  return html.replace("</h1>", () => '</h1><div class="marcas" role="group" aria-label="Empresa">'
+    + botao("corp", "CO.RP") + botao("opere", "OPERE") + '</div>');
+}

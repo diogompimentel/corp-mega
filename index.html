@@ -23,10 +23,6 @@
 <aside class="lado" id="menu" aria-label="Áreas do atelier">
   <div class="lado-topo">
     <p class="lado-marca">CO.RP ARQUITETOS</p>
-    <div class="lado-empresas">
-      <button type="button" data-marca="corp" aria-pressed="true">CO.RP</button><i aria-hidden="true">|</i>
-      <button type="button" data-marca="opere" aria-pressed="false">OPERE</button>
-    </div>
   </div>
   <nav class="lado-menu" aria-label="Menu">
     <div>
@@ -47,15 +43,10 @@
 </aside>
 
 <header class="topo">
-  <!-- Quem usa comando de voz diz o que vê. A explicação vem a seguir ao
-       nome da marca, não em vez dele: o nome acessível fica «CO.RP —
-       trocar de marca» e serve os dois. -->
   <button type="button" class="abrir-menu" data-acao="abrir-menu" aria-controls="menu" aria-expanded="false" aria-label="Menu">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
   </button>
-  <button type="button" class="marca" data-acao="trocar-marca">
-    <span id="marcaAtual">CO.RP</span><span class="so-se-ouve"> — trocar de marca</span>
-  </button>
+  <span class="marca">CO.RP ARQUITETOS</span>
   <span class="estado-sync" id="estadoSync" role="status" aria-live="polite"></span>
   <a class="topo-pesquisa" href="#/pesquisa">Pesquisar projetos, clientes, tarefas…</a>
   <a class="perfil" href="#/pesquisa" aria-label="Pesquisar">
