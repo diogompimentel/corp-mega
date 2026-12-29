@@ -36,7 +36,7 @@ export function render(modelo){
 
   if(!cols.length && !prem.length)
     return '<h1>Colaborações</h1>' + vazio("Ainda não há colaborações nem prémios.",
-      "Sincronize no Perfil para os trazer do Data Hub.");
+      "Sincronize no Login para os trazer do Data Hub.");
 
   /* O identificador de um cliente é o NIF com prefixo. Mostrar isso é
      mostrar o encanamento: quem lê quer o nome. Sem correspondência fica o

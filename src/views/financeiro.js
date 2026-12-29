@@ -83,7 +83,7 @@ export function gastosPorAno(anos){
       meses.forEach(m => { const x = a.months[m][c.id]; if(typeof x === "number"){ por[m] = x; total += x; } });
       /* fixo, de projeto ou fora; o que foi publicado antes não o dizia */
       const grupo = c.grupo || (c.gasto === false ? "fora" : (c.id === "parceiros" ? "projeto" : "fixo"));
-      return {nome:c.nome, grupo, meses:por, total, media:total / meses.length};
+      return {nome:c.nome, familia:c.familia || c.nome, grupo, meses:por, total, media:total / meses.length};
     }).filter(l => Object.keys(l.meses).length);
     const somar = (nome, grupos) => {
       const soma = {};
@@ -107,29 +107,42 @@ function blocoGastos(lista){
     + '<th scope="row">' + esc(l.nome) + '</th><td class="ano">' + v(l.total) + '</td>'
     + '<td class="ano">' + v(l.media) + '</td>'
     + meses.map(m => '<td>' + v(l.meses[m]) + '</td>').join("") + '</tr>';
-  return '<h2>Gastos</h2><p class="meta">O que saiu da conta do banco'
-    + (/^\d{4}-\d{2}$/.test(ate) ? ', até ' + MES[+ate.slice(5) - 1] + ' de ' + ate.slice(0, 4) : '')
-    + '. Contabilidade, luz, internet, programas e equipamento sem o IVA, que o atelier recupera. Valores em euros.</p><div class="cartao faturacao">'
+  const curta = (nome, x) => '<span class="fat-nome">' + esc(nome) + '</span><span class="leve"></span><span class="fat-v leve">'
+    + esc(euros(x.total)) + '</span><span class="fat-v">' + esc(euros(x.media)) + '</span>';
+  return '<h2>Gastos fixos</h2><div class="cartao faturacao"><div class="fat-linha fat-cab"><span></span><span class="leve"></span>'
+    + '<span class="fat-v leve">No ano</span><span class="fat-v">Por mês</span></div>'
     + anos.map((a, i) => {
         const de = g => a.linhas.filter(l => l.grupo === g);
         const titulo = x => '<tr class="fora"><th scope="row">' + x + '</th><td></td><td></td>'
           + a.meses.map(() => '<td></td>').join("") + '</tr>';
-        const projeto = de("projeto"), fora = de("fora");
-        return '<details class="fat-ano"' + (i === 0 ? " open" : "") + '><summary class="fat-linha">'
-          + '<span class="fat-nome">' + esc(a.ano) + '</span><span class="fat-v">fixos ' + esc(euros(a.fixo.total))
-          + ' <span class="meta">' + esc(euros(a.fixo.media)) + ' por mês</span></span></summary>'
+        const projeto = de("projeto"), fora = de("fora"), familias = [];
+        de("fixo").forEach(l => {
+          let f = familias.filter(x => x.nome === l.familia)[0];
+          if(!f){ f = {nome:l.familia, linhas:[], total:0, media:0}; familias.push(f); }
+          f.linhas.push(l); f.total += l.total; f.media += l.media;
+        });
+        familias.sort((x, y) => y.total - x.total);
+        return '<details class="fat-ano"' + (i === 0 ? " open" : "") + '><summary class="fat-linha">' + curta(a.ano, a.fixo) + '</summary>'
+          + familias.map(f => f.linhas.length < 2
+              ? '<div class="fat-linha fat-sub">' + curta(f.linhas[0].nome, f) + '</div>'
+              : '<details class="fat-tri"><summary class="fat-linha">' + curta(f.nome, f) + '</summary><div class="fat-docs">'
+                + f.linhas.map(l => '<div class="fat-linha">' + curta(l.nome, l) + '</div>').join("") + '</div></details>').join("")
+          /* Os parceiros dependem do trabalho de cada projeto: somados aos
+             fixos, um ano com mais obra parecia um atelier mais caro. */
+          + projeto.map(l => '<div class="fat-linha fat-sub">' + curta(l.nome + ", à parte", l) + '</div>').join("")
+          + '<details class="fat-tri"><summary class="fat-linha"><span class="fat-nome">Mês a mês</span></summary>'
           + '<div class="gastos-rolo"><table class="gastos"><thead><tr><th></th><th class="ano">Ano</th>'
           + '<th class="ano">Média</th>' + a.meses.map(m => '<th>' + CURTOS[+m - 1] + '</th>').join("")
           + '</tr></thead><tbody>'
           + de("fixo").map(l => linha(l, a.meses)).join("")
           + linha(a.fixo, a.meses, "total")
-          /* Os parceiros dependem do trabalho de cada projeto: somados aos
-             fixos, um ano com mais obra parecia um atelier mais caro. */
           + (projeto.length ? titulo("De cada projeto") + projeto.map(l => linha(l, a.meses)).join("")
               + linha(a.total, a.meses, "total") : "")
           + (fora.length ? titulo("Saiu, mas não é gasto") + fora.map(l => linha(l, a.meses, "leve")).join("") : "")
-          + '</tbody></table></div></details>';
-      }).join("") + '</div>';
+          + '</tbody></table></div></details></details>';
+      }).join("") + '</div><p class="meta">Pelo banco'
+    + (/^\d{4}-\d{2}$/.test(ate) ? ', até ' + MES[+ate.slice(5) - 1] + ' de ' + ate.slice(0, 4) : '')
+    + '. Sem o IVA que o atelier recupera.</p>';
 }
 
 /* O IVA a pagar, com as frases que o núcleo já escreveu. */
@@ -156,7 +169,7 @@ export function render(modelo){
   modelo = modelo || {};
   const projetos = modelo.projetos || [];
   if(!projetos.length)
-    return '<h1>Financeiro</h1>' + vazio("Sem carteira carregada.", "Sincronize no Perfil.");
+    return '<h1>Financeiro</h1>' + vazio("Sem carteira carregada.", "Sincronize no Login.");
 
   /* «fees» são os honorários acordados, e é assim que o Atelier lhes
      chama. Aqui chamavam-se «Contratado» — o mesmo número, 907.893 €, com

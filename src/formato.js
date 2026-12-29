@@ -128,8 +128,10 @@ export function idadeDaFonte(f){
 /* Dois detalhes de uma linha de lista: no telemóvel leem-se seguidos, com um
    ponto entre eles; no PC cada um tem a sua coluna (Diogo, 2026-12-23:
    «quero tudo alinhado, por colunas»). Recebe HTML já escapado. */
-export function emColunas(partes){
-  return '<span class="meta em-colunas"><span>' + (partes[0] || "") + '</span>'
+/* «passo» («2/5») tem coluna própria; vazio guarda o lugar, para alinhar */
+export function emColunas(partes, passo){
+  const comPasso = passo !== undefined;
+  return '<span class="meta em-colunas' + (comPasso ? ' com-passo"><span class="passo-n">' + (passo || "") + '</span>' : '">') + '<span>' + (partes[0] || "") + '</span>'
     + (partes[0] && partes[1] ? '<span class="sep"> · </span>' : '')
     + '<span>' + (partes[1] || "") + '</span></span>';
 }

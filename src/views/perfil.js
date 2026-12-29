@@ -1,4 +1,5 @@
-/* PERFIL — quem está autenticado, e como vai a sincronização.
+/* LOGIN — quem está autenticado, e como vai a sincronização. Chamava-se
+   Perfil e repetia as áreas do menu (Diogo, 2026-12-29).
 
    Sem popups a dizer «sincronizado com sucesso»: uma sincronização verde
    não é notícia. O que é notícia é uma fonte em baixo ou ações por enviar. */
@@ -52,31 +53,7 @@ export function render(modelo){
   const pendentes = modelo.pendentes || 0;
   const conflitos = modelo.conflitos || 0;
 
-  /* Clientes e Financeiro eram rotas sem porta: existiam, funcionavam, e não
-     havia maneira nenhuma de lá chegar sem escrever o endereço à mão. A
-     barra de baixo só leva quatro áreas num telemóvel, e este «⋯» é onde
-     mora o resto. Uma área que a conta não pode ver não aparece: um botão
-     que leva a «não está disponível para si» é pior do que a ausência. */
-  const areas = [
-    {rota:"clientes", nome:"Clientes", nota:"contactos e projetos de cada um"},
-    {rota:"financeiro", nome:"Financeiro", nota:"honorários e faturação",
-     so: modelo.financeiro !== false},
-    {rota:"colaboracoes", nome:"Colaborações e prémios",
-     nota:"trabalho para outros ateliers, concursos ganhos"},
-    {rota:"publicacoes", nome:"Publicações",
-     nota:"calendário e aprovação"},
-    {rota:"consultas", nome:"Consultas",
-     nota:"em aberto, adjudicadas, e as que acabaram sem trabalho"},
-    {rota:"qualidade", nome:"Por resolver",
-     nota:"a fila de qualidade inteira, não só o que bloqueia"}
-  ].filter(a => a.so !== false);
-
-  return '<h1>Perfil</h1>'
-    + '<h2>Áreas</h2>'
-    + '<ul class="lista">' + areas.map(a =>
-        '<li class="linha ligavel" data-rota-ir="' + esc(a.rota) + '" role="link" tabindex="0">'
-        + '<span class="titulo">' + esc(a.nome) + '</span>'
-        + '<span class="meta">' + esc(a.nota) + '</span></li>').join("") + '</ul>'
+  return '<h1>Login</h1>'
     + (u
         ? '<div class="cartao"><b>' + esc(u.nome || u.upn || "") + '</b>'
           + '<p class="meta">' + esc(u.upn || "") + (u.papel ? " · " + esc(u.papel) : "") + '</p>'
@@ -117,7 +94,7 @@ export function render(modelo){
           + esc(modelo.fontesEmFalta.join(", ")) + '. O resto está atualizado.</div>'
         : '')
     + (modelo.fontes && modelo.fontes.length
-        ? '<h2>Fontes</h2><ul class="lista">' + modelo.fontes.map(f =>
+        ? '<details class="mais"><summary>De quando são os dados</summary><ul class="lista">' + modelo.fontes.map(f =>
             '<li class="linha"><span class="titulo">' + esc(f.source || f.nome) + '</span>'
             + '<span class="meta">' + esc(f.status || f.estado || "")
             + (f.lastSuccessAt ? " · " + esc(String(f.lastSuccessAt).slice(0, 16)) : "")
@@ -125,6 +102,6 @@ export function render(modelo){
                de quando são os números que ela trouxe. Uma leitura de hoje
                pode trazer um SAF-T que acaba no mês passado. */
             + esc(ateQueDia(f, modelo.frescura))
-            + '</span></li>').join("") + '</ul>'
+            + '</span></li>').join("") + '</ul></details>'
         : '');
 }

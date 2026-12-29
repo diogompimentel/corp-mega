@@ -66,7 +66,7 @@ export function render(modelo){
   const todas = modelo.consultas || [];
   if(!todas.length)
     return '<h1>Consultas</h1>' + vazio("Ainda não há consultas.",
-      "Sincronize no Perfil para as trazer do Data Hub.");
+      "Sincronize no Login para as trazer do Data Hub.");
 
   const q = String(modelo.filtro || "").trim().toLowerCase();
   const casa = c => !q || [c.workName, c.reference, c.status]

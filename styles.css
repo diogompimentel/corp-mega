@@ -641,6 +641,7 @@ summary.fat-linha>.fat-v:nth-child(2):last-child{grid-column:2/-1;}
 .lista-hoje li.com-ed>.ed-prazo{padding:4px 2px 14px;}
 @media (pointer:coarse){ .lista-hoje .ed-prazo select.ed{font-size:16px;} }
 @media (min-width:640px){ .lista-hoje li.com-ed>.ed-prazo{padding-left:18px; padding-right:18px;} }
+.passo-n{display:inline-block; width:2.3em; font-variant-numeric:tabular-nums;}
 /* ---------- a grelha de doze colunas ------------------------------------
    As mesmas linhas verticais em todas as listas do PC, como no Atelier. */
 @media (min-width:1100px){
@@ -660,6 +661,9 @@ summary.fat-linha>.fat-v:nth-child(2):last-child{grid-column:2/-1;}
   .em-colunas>.sep{display:none;}
   .em-colunas>span:first-child{grid-column:5/span 2; padding-right:14px;}
   .em-colunas>span:last-child{grid-column:7/span 3; padding-right:14px;}
+  .com-passo>.passo-n:first-child{grid-column:5; width:auto;}
+  .com-passo>.passo-n + span{grid-column:6/span 2; padding-right:14px;}
+  .com-passo>span:last-child{grid-column:8/span 2;}
   .lista:not(.lista-hoje) .linha>.meta:has(+ .meta){grid-column:5/span 4; padding-right:14px;}
   .lista:not(.lista-hoje) .linha>.meta + .meta,.lista:not(.lista-hoje) .linha>.meta.val{grid-column:9/-1; text-align:right; white-space:normal;}
   .lista:not(.lista-hoje) .linha>.em-colunas + .meta{grid-column:10/-1;}
@@ -745,3 +749,5 @@ label.ed-visto{margin:0; font-size:.92rem; font-weight:400; letter-spacing:0; te
 /* o IVA a pagar, no Financeiro */
 .iva-topo{margin:0 0 2px;} .iva-topo b{font-size:1.5rem; font-weight:600; margin-right:6px; font-variant-numeric:tabular-nums;}
 .iva .fat-nome .meta{display:block; font-size:.8rem; color:var(--muted);}
+.fat-sub{padding-left:30px;}
+.iva .fat-ano>div.fat-linha{padding-left:30px;}

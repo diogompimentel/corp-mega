@@ -38,7 +38,7 @@ export function render(modelo){
   if(!todos.length)
     return '<h1>Projetos</h1>'
       + vazio("Ainda não há carteira.",
-              "Sincronize no Perfil para trazer os projetos do Data Hub.");
+              "Sincronize no Login para trazer os projetos do Data Hub.");
 
   const campo = '<input type="search" data-campo="filtro" value="' + esc(q)
     + '" placeholder="filtrar por nome, código ou local" autocomplete="off"'
@@ -71,10 +71,10 @@ export function render(modelo){
           + celulaDoNumero(numerar(p.folderRef).n)
           + '<span class="titulo">' + esc(numerar(p.name || p.folderRef).nome || "sem nome") + '</span>'
           /* No PC a fase e o estado são colunas; no telemóvel, uma frase. */
-          + emColunas([fase(p.phase, p.phaseLabel, p.phaseStep),
+          + emColunas([fase(p.phase, p.phaseLabel),
             /* «Concluído 5/5 · Concluído» dizia o mesmo duas vezes */
             [p.phaseLabel === p.operationalState ? null : p.operationalState,
-             mun && mun.limite && !passado ? "câmara até " + mun.limite : null].filter(Boolean).join(" · ")].map(esc))
+             mun && mun.limite && !passado ? "câmara até " + mun.limite : null].filter(Boolean).join(" · ")].map(esc), esc(p.phaseStep || ""))
           + (passado ? '<span class="etiq etiq-vencido">prazo da câmara passado</span>' : '')
           + (modelo.semFinanceiro ? ''
               : (conflito

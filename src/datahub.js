@@ -157,7 +157,7 @@ async function juntarFinanceiro(hub, projetos){
       }));
     }),
     pedidos:pedidos.map(f => ({id:f.id, tipo:f.pedido.tipo, criadoEm:f.pedido.quando, pasta:f.pedido.folderRef || null, quem:f.pedido.quem || null})),
-    faturacao:(finance || []).filter(f => f && (Array.isArray(f.documents) || f.months)),
+    faturacao:(finance || []).filter(f => f && (Array.isArray(f.documents) || f.months || Array.isArray(f.quarters))),
     semAcesso:false
   };
 }

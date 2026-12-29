@@ -8,7 +8,7 @@ export function render(modelo){
   const clientes = modelo.clientes || [];
   if(!clientes.length)
     return '<h1>Clientes</h1>' + vazio("Ainda não há clientes.",
-      "Sincronize no Perfil para os trazer do Data Hub.");
+      "Sincronize no Login para os trazer do Data Hub.");
 
   const projetosDe = id => (modelo.projetos || []).filter(p => p.clientId === id).length;
 
