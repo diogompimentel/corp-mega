@@ -1339,6 +1339,7 @@ NUC.esperaSemRepetir = function(razao, titulo){
    já não é espera, é altura de insistir. Um suspenso não conta — parou por
    decisão —, e o que é da casa tem o seu lugar em «Para fazer». */
 NUC.DIAS_PARADO = 60;
+NUC.DIAS_COBRAR = 30;
 /* Uma obra a correr demora meses: esperar pelo fim dela não é estar parado
    (Diogo, 2026-12-24). */
 var ESPERA_DE_OBRA = /\b(conclus[aã]o|fim|final) d[ae]s? obras?\b/i;
@@ -1465,6 +1466,21 @@ NUC.itensDeHoje = function(dados){
                + ", faltam " + mun.faltam + " dia(s)")),
         dueAt:lim ? (lim[3] + "-" + lim[2] + "-" + lim[1]) : null,
         group:"espera", brand:p.brand || null, action:"abrir-projeto"}));
+    }
+    /* As faturas em aberto há 30 dias ou mais (Diogo, 2026-12-29). O aviso
+       esperava um campo que ninguém escrevia, e o Hoje dizia «nada por
+       cobrar» com faturas por receber. Uma linha por projeto. */
+    var velhas = (Array.isArray(f.openInvoices) ? f.openInvoices : []).filter(function(x){
+      return x && x.valor > 0 && dias(x.data, agora) >= NUC.DIAS_COBRAR; });
+    if(velhas.length){
+      fila.push(item({id:"cobrar:" + p.id, type:"collection", projectId:p.id,
+        clientId:p.clientId || null, projectRef:p.folderRef || null,
+        title:"Cobrar " + (velhas.length === 1 ? (velhas[0].documento || "fatura") : velhas.length + " faturas")
+              + ": " + euros(velhas.reduce(function(s, x){ return s + x.valor; }, 0)),
+        reason:(velhas.length === 1 ? "em aberto há " : "a mais antiga há ") + dias(velhas[0].data, agora) + " dias",
+        amount:velhas.reduce(function(s, x){ return s + x.valor; }, 0),
+        brand:p.brand || null, dueAt:null, action:"cobrar"}));
+      return;
     }
     var aberta = p.overdueInvoice || null;
     if(aberta && (aberta.dias === undefined || aberta.dias === null || aberta.dias > 0)){

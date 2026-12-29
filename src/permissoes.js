@@ -30,7 +30,7 @@ export function podeVerFinanceiro(utilizador){
 const CAMPOS_DE_DINHEIRO = ["fees", "produced", "invoiced", "expenses", "invoicedFees",
                             "successFee", "contract", "toInvoice",
                             "received", "toReceive", "overReceived", "eurPerHour",
-                            "phases", "phaseDue", "prize"];
+                            "phases", "phaseDue", "prize", "openInvoices"];
 
 export function semDinheiro(projeto){
   if(!projeto) return projeto;
