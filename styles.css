@@ -741,3 +741,7 @@ label.ed-visto{margin:0; font-size:.92rem; font-weight:400; letter-spacing:0; te
   .fases .euros{grid-column:4; text-align:left;}
 }
 @media (prefers-reduced-motion:reduce){ .ed-visto input[type=checkbox]{transition:none;} }
+
+/* o IVA a pagar, no Financeiro */
+.iva-topo{margin:0 0 2px;} .iva-topo b{font-size:1.5rem; font-weight:600; margin-right:6px; font-variant-numeric:tabular-nums;}
+.iva .fat-nome .meta{display:block; font-size:.8rem; color:var(--muted);}

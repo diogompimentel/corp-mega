@@ -132,6 +132,26 @@ function blocoGastos(lista){
       }).join("") + '</div>';
 }
 
+/* O IVA a pagar, com as frases que o núcleo já escreveu. */
+function blocoDoIVA(lista){
+  const q = ((lista || []).filter(a => a && Array.isArray(a.quarters))[0] || {}).quarters || [];
+  if(!q.length) return "";
+  const proximo = q.filter(x => x.state === "estimado").slice(-1)[0], anos = {};
+  q.forEach(x => { (anos[x.year] || (anos[x.year] = [])).push(x); });
+  const d = x => typeof x === "number" ? esc(euros(x)) : "–";
+  return '<h2>IVA a pagar</h2>'
+    + (proximo ? '<p class="iva-topo"><b>' + d(Math.round(proximo.toPay)) + '</b> ' + proximo.quarter + '.º trimestre · '
+        + esc(proximo.label) + '</p>' + (proximo.note ? '<p class="meta">' + esc(proximo.note) + '</p>' : "") : "")
+    + '<div class="cartao faturacao iva"><div class="fat-linha fat-cab"><span></span><span class="fat-v leve">Das faturas</span>'
+    + '<span class="fat-v leve">Das compras</span><span class="fat-v">A pagar</span></div>'
+    + Object.keys(anos).sort().reverse().map((ano, i) =>
+        '<details class="fat-ano"' + (i === 0 ? " open" : "") + '><summary class="fat-linha"><span class="fat-nome">' + esc(ano)
+        + '</span></summary>' + anos[ano].map(x => '<div class="fat-linha"><span class="fat-nome">' + x.quarter
+            + '.º trimestre <span class="meta">' + esc(x.label) + '</span></span><span class="fat-v leve">' + d(x.charged)
+            + '</span><span class="fat-v leve">' + d(x.deducted) + '</span><span class="fat-v">' + d(x.toPay) + '</span></div>').join("")
+        + '</details>').join("") + '</div>';
+}
+
 export function render(modelo){
   modelo = modelo || {};
   const projetos = modelo.projetos || [];
@@ -163,6 +183,7 @@ export function render(modelo){
      eles, e 924.257 € sem data lê-se como o dinheiro de hoje. */
   return '<h1>Financeiro</h1>'
     + idadeDaFonte((modelo.frescura || {}).finance)
+    + blocoDoIVA(modelo.faturacao || [])
     + porAnos((modelo.faturacao || []).filter(a => Array.isArray(a.documents)))
     + blocoGastos(modelo.faturacao || [])
     + '<h2>Carteira</h2>'
