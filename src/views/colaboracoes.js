@@ -77,8 +77,8 @@ export function render(modelo){
             + '</span>'
             + '<span class="meta">' + esc([o.nome ? o.tipo + " " + o.n : nomeDe(c.clientId),
                 o.nome ? c.clientRef : "", quando(c.date)].filter(Boolean).join(" · ")) + '</span>'
-            + '<span class="meta">honorários ' + dinheiro(f.fees)
-            + ' · faturado ' + dinheiro(f.invoiced) + '</span>'
+            + '<span class="meta em-dinheiro"><span>honorários ' + dinheiro(f.fees)
+            + '</span><span class="sep"> · </span><span>faturado ' + dinheiro(f.invoiced) + '</span></span>'
             + '</li>';
         }).join("") + '</ul>';
   }
@@ -92,8 +92,8 @@ export function render(modelo){
           + '<span class="titulo">' + esc(o.nome || p.name || "sem nome") + '</span>'
           + '<span class="meta">' + esc((o.nome ? o.tipo + " " + o.n + " · " : "") + String(p.entity || "sem entidade").split(" — ")[0])
           + (typeof p.year === "number" ? " · " + p.year : "") + '</span>'
-          + '<span class="meta">atribuído ' + dinheiro(p.amount)
-          + ' · faturado ' + dinheiro(p.invoiced) + '</span>'
+          + '<span class="meta em-dinheiro"><span>atribuído ' + dinheiro(p.amount)
+          + '</span><span class="sep"> · </span><span>faturado ' + dinheiro(p.invoiced) + '</span></span>'
           + '</li>').join("") + '</ul>';
   }
 

@@ -424,7 +424,7 @@ label{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppe
   .linha.destacado{padding-left:18px;}
   .linha.com-num{padding-left:18px;}
   .linha .num,.linha.destacado.com-num .num{position:static; flex:0 0 34px; font-size:.96rem;}
-  .fat-linha{grid-template-columns:1fr 120px 110px 120px;}
+  .fat-linha{grid-template-columns:minmax(0,6fr) repeat(3,minmax(0,2fr)); column-gap:0; padding:12px 18px;}
   .fat-linha .leve{display:block;}
   summary.fat-linha:hover{background:var(--soft);}
   .etiq{font-size:.78rem; letter-spacing:0;}
@@ -662,12 +662,17 @@ summary.fat-linha>.fat-v:nth-child(2):last-child{grid-column:2/-1;}
   .em-colunas>.sep{display:none;}
   .em-colunas>span:first-child{grid-column:5/span 2; padding-right:14px;}
   .em-colunas>span:last-child{grid-column:7/span 3; padding-right:14px;}
-  .com-passo>.passo-n:first-child{grid-column:5; width:auto;}
-  .com-passo>.passo-n + span{grid-column:6/span 2; padding-right:14px;}
-  .com-passo>span:last-child{grid-column:8/span 2;}
+  .com-passo>.passo-n:first-child{grid-column:5; grid-row:1; width:auto;}
+  .lista .linha>.meta.em-dinheiro{display:contents;}
+  .em-dinheiro>.sep{display:none;}
+  .em-dinheiro>span{color:var(--muted); font-size:.92rem; text-align:right; white-space:nowrap;}
+  .em-dinheiro>span:first-child{grid-column:9/span 2;}
+  .em-dinheiro>span:last-child{grid-column:11/-1;}
+  .com-passo>.passo-n + span{grid-column:5/span 4; grid-row:1; padding:0 14px 0 2.6em;}
+  .com-passo>span:last-child{grid-column:9/span 2; grid-row:1;}
   .lista:not(.lista-hoje) .linha>.meta:has(+ .meta){grid-column:5/span 4; padding-right:14px;}
   .lista:not(.lista-hoje) .linha>.meta + .meta,.lista:not(.lista-hoje) .linha>.meta.val{grid-column:9/-1; text-align:right; white-space:normal;}
-  .lista:not(.lista-hoje) .linha>.em-colunas + .meta{grid-column:10/-1;}
+  .lista:not(.lista-hoje) .linha>.em-colunas + .meta{grid-column:11/-1; grid-row:1;}
   .lista:not(.lista-hoje) .linha>.etiq{grid-column:10/-1; grid-row:1; justify-self:end;}
   .lista:not(.lista-hoje) .linha>.etiq + .meta{grid-row:2;}
   .lista:not(.lista-hoje) .linha>.meta:has(+ .etiq){grid-column:5/span 5; grid-row:1; padding-right:14px;}
@@ -694,17 +699,17 @@ summary.fat-linha>.fat-v:nth-child(2):last-child{grid-column:2/-1;}
 }
 @media (min-width:1280px){
   .lista-hoje .linha,.lista-hoje li.com-ed{grid-template-columns:repeat(12,minmax(0,1fr)); gap:0;}
-  .lista-hoje .linha>.titulo:not(:has(.o-que)),.lista-hoje .o-nome{grid-column:1/span 3; padding-right:14px;}
-  .lista-hoje .linha .titulo .o-que,.lista-hoje .linha .ed-acao{grid-column:4/span 4; grid-row:1;}
-  .lista-hoje .linha .ed-prazo{grid-column:8/span 4; grid-row:1;}
+  .lista-hoje .linha>.titulo:not(:has(.o-que)),.lista-hoje .o-nome{grid-column:1/span 4; padding-right:14px;}
+  .lista-hoje .linha .titulo .o-que,.lista-hoje .linha .ed-acao{grid-column:5/span 4; grid-row:1;}
+  .lista-hoje .linha .ed-prazo{grid-column:9/span 3; grid-row:1;}
   .lista-hoje .ed-prazo{display:grid; grid-template-columns:55% minmax(0,1fr); gap:0;}
-  .lista-hoje .linha .meta{grid-column:4/span 4; grid-row:2;}
+  .lista-hoje .linha .meta{grid-column:5/span 4; grid-row:2;}
   .lista-hoje .linha .meta:empty{display:none;}
   .lista-hoje .ha{grid-column:12;}
   .lista-hoje .linha>.etiq{grid-column:11/-1; grid-row:1; justify-self:end;}
   .lista-hoje li.com-ed{display:grid; align-items:baseline; padding:0 18px;}
-  .lista-hoje li.com-ed .linha{grid-column:1/span 7; padding:12px 0; grid-template-columns:repeat(7,minmax(0,1fr));}
-  .lista-hoje li.com-ed>.ed-prazo{grid-column:8/span 4; padding:0;}
+  .lista-hoje li.com-ed .linha{grid-column:1/span 8; padding:12px 0; grid-template-columns:repeat(8,minmax(0,1fr));}
+  .lista-hoje li.com-ed>.ed-prazo{grid-column:9/span 3; padding:0;}
 }
 
 /* honorários e tarefa nova, no próprio valor (2026-12-23) */
@@ -755,7 +760,7 @@ label.ed-visto{margin:0; font-size:.92rem; font-weight:400; letter-spacing:0; te
 
 /* o peso da OPERE no volume de negócios: as mesmas quatro colunas no telemóvel e no PC */
 .fat-linha.peso-linha{grid-template-columns:minmax(0,1fr) 88px 92px 60px; column-gap:8px;}
-@media (min-width:900px){.fat-linha.peso-linha{grid-template-columns:minmax(0,1fr) 120px 120px 90px;}}
+@media (min-width:900px){.fat-linha.peso-linha{grid-template-columns:minmax(0,6fr) repeat(3,minmax(0,2fr)); column-gap:0;}}
 .peso-corp{color:var(--muted);}
 .peso-total{font-weight:600;}
 
@@ -765,7 +770,37 @@ button.prev-linha{width:100%; border-width:1px 0 0; border-style:solid; backgrou
 button.prev-linha:hover{background:var(--soft);}
 .prev-porque{grid-column:1; grid-row:2; color:var(--muted); font-size:.82rem;}
 @media (min-width:900px){
-  button.prev-linha{padding-left:30px; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 120px;}
-  .prev-porque{grid-column:2; grid-row:1; font-size:.94rem;}
+  button.prev-linha{grid-template-columns:minmax(0,4fr) minmax(0,6fr) minmax(0,2fr);}
+  .prev-porque{grid-column:2; grid-row:1; font-size:inherit;}
 }
 .faturacao>.fat-ano:first-child>summary{border-top:0;}
+
+/* ---------- uma tabela é uma tabela --------------------------------------
+   As mesmas doze colunas, letra e altura em todas (Diogo, 2026-12-30): o
+   nome nas quatro primeiras, os textos a começar na 5.ª, 7.ª ou 9.ª, o
+   dinheiro a acabar na 8.ª, 10.ª ou 12.ª. No telemóvel, o nome à esquerda e
+   o valor à direita, sem cartão, como as listas. */
+.cartao.faturacao{padding:0; background:none; border-width:1px 0 0; border-radius:0;}
+.fat-linha,.lista .linha{font-size:.96rem;}
+.lista .linha .titulo,.lista-hoje .linha .titulo,.lista-hoje .linha button.titulo,.lista .linha .num{font-size:inherit;}
+.lista .linha .titulo,.fat-ano>summary{font-weight:600;}
+.fat-linha.fat-cab{padding-top:9px; padding-bottom:9px; font-size:.82rem;}
+.fat-tri>summary{padding-left:16px;}
+.fat-sub,.iva .fat-ano>div.fat-linha,.fat-linha.prev-linha{padding-left:16px;}
+.fat-docs .fat-linha{padding-left:30px; font-size:.9rem;}
+@media (min-width:900px){
+  .cartao.faturacao{background:var(--papel); border-width:1px; border-radius:var(--raio); overflow:hidden;}
+  .fat-linha.fat-cab{background:var(--fundo,#f7f4ef);}
+  .lista-hoje .linha .titulo .o-que,.lista-hoje .linha .ed-acao{padding-right:0;}
+  .fat-linha,.lista .linha,.lista .linha .meta,.em-dinheiro>span,.lista-hoje .ha,.lista-hoje .etiq,.lista-hoje .ed-acao select.ed:not(.ed-verbo),.lista-hoje .ed-prazo select.ed{font-size:.9rem;}
+  /* o recuo é do nome: as colunas não se mexem */
+  .fat-tri>summary,.fat-sub,.iva .fat-ano>div.fat-linha,.fat-linha.prev-linha,.fat-docs .fat-linha{padding-left:18px;}
+  .fat-tri>summary>.fat-nome,.fat-sub>.fat-nome,.iva .fat-ano>div.fat-linha>.fat-nome,.prev-linha>.fat-nome{padding-left:14px;}
+  .fat-docs .fat-linha>.fat-nome{padding-left:42px;}
+  .iva .fat-nome .meta{display:inline; margin-left:6px;}
+  .gastos tr>:first-child{padding-left:18px;} .gastos tr>:last-child{padding-right:18px;}
+}
+@media (min-width:1280px){
+  .lista-hoje .o-que:has(.verbo),.lista-hoje .ed-acao{grid-template-columns:6.1rem minmax(0,1fr);}
+  .lista-hoje .linha,.lista-hoje li.com-ed .linha{padding-top:8px; padding-bottom:8px; min-height:48px; align-content:center;}
+}

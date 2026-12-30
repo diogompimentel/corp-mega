@@ -183,7 +183,8 @@ function linha(i, g, modelo, comMarca){
     return '<li><div class="linha linha-ed"><button type="button" class="titulo" data-acao="abrir-projeto"'
       + ' data-item="' + esc(i.id) + '" data-projeto="' + esc(i.projectId) + '">' + esc(projeto) + '</button>'
       + '<span class="ed-acao">' + ed.verbo + ed.oque + '</span>'
-      + '<span class="ed-prazo">' + ed.prazo
+      /* escolhida, a data basta: o que falta está escrito ao lado */
+      + '<span class="ed-prazo">' + ed.prazo.replace(/( selected>[^<]*?) · \d+ semanas?(?=<)/, "$1")
       + (p ? '<span class="etiq ' + p.classe + '">' + esc(p.texto) + '</span>' : '') + '</span>'
       /* há quanto tempo, à direita; de quem se espera e a marca, por baixo da ação */
       + (ha ? '<span class="ha' + (parado ? ' ha-parado' : '') + '">' + (parado ? '<b>parado</b> ' : '') + esc(parado ? ha.replace(/^há /, '') : ha) + '</span>' : '')

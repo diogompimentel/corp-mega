@@ -239,7 +239,7 @@ export function render(modelo){
      por baixo de cada número não ajudava a ler a carteira (Diogo,
      2026-12-23): o que falta vê-se na ficha de cada projeto. */
   const linha = (rotulo, r) =>
-    '<tr><td>' + esc(rotulo) + '</td><td>' + dinheiro(r.total) + '</td></tr>';
+    '<div class="fat-linha"><span class="fat-nome">' + esc(rotulo) + '</span><span class="fat-v da-carteira">' + dinheiro(r.total) + '</span></div>';
 
   /* A data antes dos números, não depois: quem abre este ecrã decide com
      eles, e 924.257 € sem data lê-se como o dinheiro de hoje. */
@@ -250,11 +250,11 @@ export function render(modelo){
     + porAnos((modelo.faturacao || []).filter(a => Array.isArray(a.documents)))
     + blocoGastos(modelo.faturacao || [])
     + '<h2>Carteira</h2>'
-    + '<div class="cartao"><table class="dinheiro"><tbody>'
+    + '<div class="cartao faturacao">'
     + linha("Honorários", honorarios)
     + linha("Faturado", faturado)
     + linha("Por faturar", porFaturar)
     + linha("Por receber", porReceber)
-    + '</tbody></table></div>'
+    + '</div>'
     + (modelo.previsao ? "" : porFaturarEm(projetos, "Por faturar, projeto a projeto"));
 }
