@@ -231,7 +231,8 @@ NUC.VERSAO_MEGA = 1;
    Fatura-se no fim da fase: conta no trimestre em que a fase a correr se
    entrega, e só quando essa entrega tem data — escrita na próxima ação ou
    dada pelas semanas da fase. Uma fase acabada, ou um projeto concluído, já
-   se pode faturar. O resto fica «sem data», com aquilo de que depende:
+   se pode faturar. Quando o contrato só deixa faturar dias depois da entrega,
+   conta o dia da fatura, que é o que decide o trimestre do IVA. O resto fica «sem data», com aquilo de que depende:
    nenhuma data se inventa. As três partes somam sempre o que falta. */
 NUC.entradasPrevistas = function(projetos, hoje){
   var agora = String(hoje || "").slice(0, 10), ja = [], semData = [], por = {};
@@ -261,9 +262,12 @@ NUC.entradasPrevistas = function(projetos, hoje){
     var data = entrega ? ((escrita && escrita.data) || (p.delivery && p.delivery.limite) || null) : null;
     if(data && desta >= 1){
       /* um prazo que já passou não se fatura no passado */
-      var d = data < agora ? agora : data, tri = Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1, k = d.slice(0, 4) + "T" + tri;
+      var espera = Number(p.delivery && p.delivery.faturaDias) || 0;
+      var fatura = espera ? new Date(Date.parse(data + "T12:00:00Z") + espera * 86400000).toISOString().slice(0, 10) : data;
+      var d = fatura < agora ? agora : fatura, tri = Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1, k = d.slice(0, 4) + "T" + tri;
       var q = por[k] || (por[k] = {id:k, ano:Number(d.slice(0, 4)), trimestre:tri, total:0, itens:[]});
-      q.itens.push(item(desta, atual.label, data)); q.total = c(q.total + desta);
+      var x = item(desta, atual.label, data); if(espera) x.fatura = fatura;
+      q.itens.push(x); q.total = c(q.total + desta);
     }else desta = 0;
     var resto = c(falta - acabadas - desta);
     if(resto >= 1) semData.push(item(resto, parado ? "projeto suspenso"
@@ -530,9 +534,11 @@ function municipal(m){
 function entrega(d){
   if(!d || typeof d !== "object" || !texto(d.fase)) return null;
   /* sem limite não há prazo, mas o início continua a poder editar-se */
-  return {fase:texto(d.fase), semanas:num(d.semanas), semanasEscritas:num(d.semanasEscritas),
-          semanasProposta:num(d.semanasProposta), desde:texto(d.desde),
-          limite:texto(d.limite), fonte:texto(d.fonte)};
+  var e = {fase:texto(d.fase), semanas:num(d.semanas), semanasEscritas:num(d.semanasEscritas),
+           semanasProposta:num(d.semanasProposta), desde:texto(d.desde),
+           limite:texto(d.limite), fonte:texto(d.fonte)};
+  if(num(d.faturaDias) > 0){ e.faturaDias = num(d.faturaDias); e.faturaFonte = texto(d.faturaFonte); }
+  return e;
 }
 
 NUC.projetoCanonico = function(input){
