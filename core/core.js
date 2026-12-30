@@ -237,6 +237,8 @@ NUC.VERSAO_MEGA = 1;
 NUC.entradasPrevistas = function(projetos, hoje){
   var agora = String(hoje || "").slice(0, 10), ja = [], semData = [], por = {};
   function c(v){ return Math.round(v * 100) / 100; }
+  function porMes(d){ return ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+    "outubro", "novembro", "dezembro"][Number(d.slice(5, 7)) - 1] + " de " + d.slice(0, 4); }
   (projetos || []).forEach(function(p){
     var f = (p && p.finance) || {}, dinheiro = Array.isArray(f.phases) ? f.phases : [];
     var fechado = p && (p.operationalState === "Concluído"), parado = p && p.operationalState === "Suspenso";
@@ -260,6 +262,9 @@ NUC.entradasPrevistas = function(projetos, hoje){
     var entrega = !parado && /^Entregar\b/.test(String(p.nextAction || ""));
     var escrita = entrega && NUC.dataNaAcao ? NUC.dataNaAcao(p.nextAction, agora) : null;
     var data = entrega ? ((escrita && escrita.data) || (p.delivery && p.delivery.limite) || null) : null;
+    /* só o mês: conta-se pelo último dia, que é o mais tarde que pode ser */
+    var mes = !data && !parado && p.delivery && p.delivery.mes;
+    if(mes) data = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0, 12)).toISOString().slice(0, 10);
     if(data && desta >= 1){
       /* um prazo que já passou não se fatura no passado */
       var espera = Number(p.delivery && p.delivery.faturaDias) || 0;
@@ -267,6 +272,7 @@ NUC.entradasPrevistas = function(projetos, hoje){
       var d = fatura < agora ? agora : fatura, tri = Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1, k = d.slice(0, 4) + "T" + tri;
       var q = por[k] || (por[k] = {id:k, ano:Number(d.slice(0, 4)), trimestre:tri, total:0, itens:[]});
       var x = item(desta, atual.label, data); if(espera) x.fatura = fatura;
+      if(mes) x.quando = "entrega em " + porMes(mes) + (espera ? ", fatura até " + porMes(fatura) : "");
       q.itens.push(x); q.total = c(q.total + desta);
     }else desta = 0;
     var resto = c(falta - acabadas - desta);
@@ -538,6 +544,7 @@ function entrega(d){
            semanasProposta:num(d.semanasProposta), desde:texto(d.desde),
            limite:texto(d.limite), fonte:texto(d.fonte)};
   if(num(d.faturaDias) > 0){ e.faturaDias = num(d.faturaDias); e.faturaFonte = texto(d.faturaFonte); }
+  if(/^\d{4}-(0[1-9]|1[0-2])$/.test(texto(d.mes) || "")){ e.mes = texto(d.mes); e.mesFonte = texto(d.mesFonte); }
   return e;
 }
 

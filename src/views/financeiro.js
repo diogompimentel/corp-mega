@@ -172,7 +172,7 @@ function blocoDaPrevisao(p){
   const dia = d => d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "";
   const linha = x => '<button type="button" class="fat-linha prev-linha" data-acao="abrir-projeto" data-projeto="' + esc(x.id) + '">'
       + '<span class="fat-nome">' + esc(numerar(x.name || x.folderRef).nome) + '</span>'
-      + '<span class="prev-porque">' + esc([x.porque, x.fatura ? "entrega " + dia(x.data) + ", fatura até " + dia(x.fatura) : dia(x.data)].filter(Boolean).join(" · ")) + '</span>'
+      + '<span class="prev-porque">' + esc([x.porque, x.quando ? x.quando : x.fatura ? "entrega " + dia(x.data) + ", fatura até " + dia(x.fatura) : dia(x.data)].filter(Boolean).join(" · ")) + '</span>'
       + '<span class="fat-v">' + esc(euros(x.valor)) + '</span></button>';
   const grupo = (nome, g, aberto) => !g.itens.length ? "" : '<details class="fat-ano"' + (aberto ? " open" : "")
     + '><summary class="fat-linha"><span class="fat-nome">' + esc(nome) + '</span><span class="fat-v">' + esc(euros(g.total))
