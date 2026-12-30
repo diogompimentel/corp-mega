@@ -165,6 +165,24 @@ function blocoDoIVA(lista){
         + '</details>').join("") + '</div>';
 }
 
+/* O que falta faturar, pelo trimestre em que se pode faturar. À vista o que
+   já se pode e o que tem data; o que não tem data fica dobrado. */
+function blocoDaPrevisao(p){
+  if(!p || !(p.ja.itens.length || p.trimestres.length || p.semData.itens.length)) return "";
+  const dia = d => d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "";
+  const linha = x => '<button type="button" class="fat-linha prev-linha" data-acao="abrir-projeto" data-projeto="' + esc(x.id) + '">'
+      + '<span class="fat-nome">' + esc(numerar(x.name || x.folderRef).nome) + '</span>'
+      + '<span class="prev-porque">' + esc([x.porque, dia(x.data)].filter(Boolean).join(" · ")) + '</span>'
+      + '<span class="fat-v">' + esc(euros(x.valor)) + '</span></button>';
+  const grupo = (nome, g, aberto) => !g.itens.length ? "" : '<details class="fat-ano"' + (aberto ? " open" : "")
+    + '><summary class="fat-linha"><span class="fat-nome">' + esc(nome) + '</span><span class="fat-v">' + esc(euros(g.total))
+    + '</span></summary>' + g.itens.map(linha).join("") + '</details>';
+  return '<h2>Previsão de faturação</h2><p class="sub">Sem IVA, no trimestre em que cada fase se entrega. O dinheiro entra depois da fatura.</p>'
+    + '<div class="cartao faturacao">' + grupo("Já se pode faturar", p.ja, true)
+    + p.trimestres.map(t => grupo(t.trimestre + ".º trimestre de " + t.ano, t, true)).join("")
+    + grupo("Sem data", p.semData, false) + '</div>';
+}
+
 function porFaturarEm(projetos, titulo, soValor){
   const devedores = projetos
     .filter(p => typeof (p.finance || {}).toInvoice === "number" && p.finance.toInvoice > 0)
@@ -228,6 +246,7 @@ export function render(modelo){
   return '<h1>Financeiro</h1>'
     + idadeDaFonte((modelo.frescura || {}).finance)
     + blocoDoIVA(modelo.faturacao || [])
+    + blocoDaPrevisao(modelo.previsao)
     + porAnos((modelo.faturacao || []).filter(a => Array.isArray(a.documents)))
     + blocoGastos(modelo.faturacao || [])
     + '<h2>Carteira</h2>'
@@ -237,5 +256,5 @@ export function render(modelo){
     + linha("Por faturar", porFaturar)
     + linha("Por receber", porReceber)
     + '</tbody></table></div>'
-    + porFaturarEm(projetos, "Por faturar, projeto a projeto");
+    + (modelo.previsao ? "" : porFaturarEm(projetos, "Por faturar, projeto a projeto"));
 }

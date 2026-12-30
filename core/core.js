@@ -227,6 +227,55 @@ var NUC = window.NUC || (window.NUC = {});
 
 NUC.VERSAO_MEGA = 1;
 
+/* Quando é que o que falta faturar se pode faturar (Diogo, 2026-12-30).
+   Fatura-se no fim da fase: conta no trimestre em que a fase a correr se
+   entrega, e só quando essa entrega tem data — escrita na próxima ação ou
+   dada pelas semanas da fase. Uma fase acabada, ou um projeto concluído, já
+   se pode faturar. O resto fica «sem data», com aquilo de que depende:
+   nenhuma data se inventa. As três partes somam sempre o que falta. */
+NUC.entradasPrevistas = function(projetos, hoje){
+  var agora = String(hoje || "").slice(0, 10), ja = [], semData = [], por = {};
+  function c(v){ return Math.round(v * 100) / 100; }
+  (projetos || []).forEach(function(p){
+    var f = (p && p.finance) || {}, dinheiro = Array.isArray(f.phases) ? f.phases : [];
+    var fechado = p && (p.operationalState === "Concluído"), parado = p && p.operationalState === "Suspenso";
+    var falta = typeof f.toInvoice === "number" ? f.toInvoice
+      /* um trabalho novo, sem fatura nenhuma, tem tudo por faturar */
+      : (f.invoiced == null && !fechado && !parado
+          ? c(dinheiro.reduce(function(t, x){ return t + (x.billed === "sim" ? 0 : (x.value || 0) - (x.invoiced || 0)); }, 0)) : 0);
+    if(!(falta >= 1)) return;
+    var item = function(valor, porque, data){ return {id:p.id, folderRef:p.folderRef, name:p.name, valor:c(valor), porque:porque, data:data || null}; };
+    if(fechado){ ja.push(item(falta, "projeto concluído")); return; }
+    var estado = {}, atual = null, passou = false, acabadas = 0, desta = 0;
+    (p.phases || []).forEach(function(x){ estado[x.id] = x; if(x.work === "em-curso" && !atual) atual = x; });
+    dinheiro.forEach(function(x){
+      if(x.billed === "sim") return;
+      var v = Math.max(0, (x.value || 0) - (x.invoiced || 0)), e = estado[x.id];
+      if(e && e.work === "feita") acabadas += v;
+      else if(atual && x.id === atual.id) desta += v;
+    });
+    acabadas = c(Math.min(acabadas, falta)); desta = c(Math.min(desta, falta - acabadas));
+    if(acabadas >= 1) ja.push(item(acabadas, "fase concluída")); else acabadas = 0;
+    var entrega = !parado && /^Entregar\b/.test(String(p.nextAction || ""));
+    var escrita = entrega && NUC.dataNaAcao ? NUC.dataNaAcao(p.nextAction, agora) : null;
+    var data = entrega ? ((escrita && escrita.data) || (p.delivery && p.delivery.limite) || null) : null;
+    if(data && desta >= 1){
+      /* um prazo que já passou não se fatura no passado */
+      var d = data < agora ? agora : data, tri = Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1, k = d.slice(0, 4) + "T" + tri;
+      var q = por[k] || (por[k] = {id:k, ano:Number(d.slice(0, 4)), trimestre:tri, total:0, itens:[]});
+      q.itens.push(item(desta, atual.label, data)); q.total = c(q.total + desta);
+    }else desta = 0;
+    var resto = c(falta - acabadas - desta);
+    if(resto >= 1) semData.push(item(resto, parado ? "projeto suspenso"
+      : (desta ? "fases seguintes" : (p.nextAction || "sem próxima ação"))));
+  });
+  function maior(a, b){ return b.valor - a.valor; }
+  function soma(l){ return c(l.reduce(function(t, x){ return t + x.valor; }, 0)); }
+  var trimestres = Object.keys(por).sort().map(function(k){ por[k].itens.sort(maior); return por[k]; });
+  return {ja:{total:soma(ja), itens:ja.sort(maior)}, trimestres:trimestres,
+          semData:{total:soma(semData), itens:semData.sort(maior)}};
+};
+
 /* O peso da OPERE no volume de negócios, por ano (Diogo, 2026-12-29): o que
    cada marca faturou sem IVA. Uma anulada não conta e uma nota de crédito
    já vem com sinal menos. Sem faturação positiva não há percentagem. */

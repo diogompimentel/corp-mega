@@ -220,7 +220,8 @@ function pintar(){
   else if(r.nome === "financeiro"){
     html += estado.financeiro
       ? verFinanceiro(Object.assign({faturacao:estado.faturacao || [], marca:estado.marca,
-          peso:pesoDaOpere()}, comum))
+          peso:pesoDaOpere(),
+          previsao:window.NUC && window.NUC.entradasPrevistas ? window.NUC.entradasPrevistas(projetos, hojeLocal()) : null}, comum))
       : '<h1>Financeiro</h1><div class="vazio"><b>Esta área não está disponível '
         + 'para a sua conta.</b><span>Fale com o Diogo ou o João se precisar '
         + 'destes números.</span></div>';

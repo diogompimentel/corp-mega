@@ -758,3 +758,14 @@ label.ed-visto{margin:0; font-size:.92rem; font-weight:400; letter-spacing:0; te
 @media (min-width:900px){.fat-linha.peso-linha{grid-template-columns:minmax(0,1fr) 120px 120px 90px;}}
 .peso-corp{color:var(--muted);}
 .peso-total{font-weight:600;}
+
+/* previsão de faturação: projeto, o que o prende ou a data, e o valor */
+button.prev-linha{width:100%; border-width:1px 0 0; border-style:solid; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;
+  padding-left:16px; grid-template-columns:minmax(0,1fr) auto;}
+button.prev-linha:hover{background:var(--soft);}
+.prev-porque{grid-column:1; grid-row:2; color:var(--muted); font-size:.82rem;}
+@media (min-width:900px){
+  button.prev-linha{padding-left:30px; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 120px;}
+  .prev-porque{grid-column:2; grid-row:1; font-size:.94rem;}
+}
+.faturacao>.fat-ano:first-child>summary{border-top:0;}
