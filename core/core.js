@@ -1428,6 +1428,7 @@ NUC.DIAS_COBRAR = 30;
 /* Uma obra a correr demora meses: esperar pelo fim dela não é estar parado
    (Diogo, 2026-12-24). */
 var ESPERA_DE_OBRA = /\b(conclus[aã]o|fim|final) d[ae]s? obras?\b/i;
+NUC.esperaDeObra = function(texto){ return ESPERA_DE_OBRA.test(String(texto || "")); };
 NUC.itemParado = function(i){
   return !!(i && !ESPERA_DE_OBRA.test(String(i.title || "")) && i.group === "espera" && typeof i.waitingDays === "number" && i.waitingDays >= NUC.DIAS_PARADO);
 };
