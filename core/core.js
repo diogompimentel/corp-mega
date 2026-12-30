@@ -3311,7 +3311,11 @@ NUC.mudancaEditavel = function(p, campo, valor, agora, verboNoEcra){
   if(campo === "inicio" || campo === "estadoDesde"){
     if(!v) return {espera:true};
     if(!dia(v)) return {erro:"Isso não é uma data."};
-    if(dia(v) > hojeDe(agora)) return {erro:"Ainda não aconteceu: a data não pode ser depois de hoje."};
+    /* Um trabalho pode ter o início marcado para a frente: só entra no Hoje
+       nesse dia. Esperar por outros é que não pode começar amanhã. */
+    var hoje = hojeDe(agora), nosso = campo === "inicio" || /^Ação /.test(String(p.operationalState || ""));
+    if(dia(v) > hoje && !nosso) return {erro:"Ainda não aconteceu: a data não pode ser depois de hoje."};
+    if(dia(v) > somar(hoje, 366)) return {erro:"É daqui a mais de um ano: confirme a data."};
     return {campos:campo === "inicio" ? {inicio:dia(v), fase:p.phase}
                                       : {estado:p.operationalState, estadoDesde:dia(v)}};
   }
@@ -3320,6 +3324,15 @@ NUC.mudancaEditavel = function(p, campo, valor, agora, verboNoEcra){
 
 /* ---------- os campos no processo ----------------------------------------
    Ou entram todos ou nenhum: quem chama só grava com «ok». */
+/* Já se espera por quem o rótulo diz: escolher outra vez «A aguardar
+   terceiros» só para acertar a data não pode trocar «empreiteiro» por
+   «outro» (Olivais, 2026-12-30). */
+NUC.jaEsperaPor = function(proj, rotulo){
+  var quem = NUC.valor(proj, "procedimento.aguarda");
+  if(!quem) return false;
+  return NUC.estadoOperacionalCanonico({estado:"aguarda-terceiro", aguarda:quem},
+    /OPERE/.test(rotulo) ? "opere" : "corp") === String(rotulo);
+};
 NUC.editarProjeto = function(proj, c, opts){
   c = c || {}; opts = opts || {};
   var hoje = opts.dia || hojeDe(), mexeu = false, mau = null;
@@ -3342,7 +3355,7 @@ NUC.editarProjeto = function(proj, c, opts){
   if(!mau && c.estado){
     var par = NUC.doEstadoOperacionalCanonico(c.estado) || {estado:String(c.estado)};
     var dados = {estado:par.estado, porque:opts.porque};
-    if(par.aguarda !== undefined) dados.aguarda = par.aguarda;
+    if(par.aguarda !== undefined && !NUC.jaEsperaPor(proj, c.estado)) dados.aguarda = par.aguarda;
     if(c.estadoDesde) dados.desde = c.estadoDesde;
     passar(NUC.definirEstadoOperacional(proj, dados, {por:opts.por, desde:c.estadoDesde || hoje}));
   }
@@ -3391,6 +3404,7 @@ NUC.editarCanonico = function(p, c, agora){
     if(c.estado !== p.operationalState || c.estadoDesde){
       r.waitingSince = c.estadoDesde || hoje;
       r.waitingDays = Math.round((Date.parse(hoje) - Date.parse(r.waitingSince)) / 86400000);
+      if(r.waitingDays < 0) r.waitingDays = null;
     }
     r.operationalState = c.estado;
   }
